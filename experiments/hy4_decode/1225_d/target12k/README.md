@@ -189,3 +189,32 @@ pages44 在 88 并发五波测试中完成 440/440 请求，客户端 mean TPOT 
 若十波未通过，build_aligned_pages44.py 将 pages44 和 align44 两项修改合并，已通过两种补丁顺序的逐字节对照和语法检查。候选使用 tiles44.json 和调度间隔 8。
 
 hook_hipc44.py 在 shard44 启动前加上可选的单卡算子测试。tune_hipc44.py 使用实测的专家负载选择 HIPC 配置，按有效行与当前输出逐项一致、训练和独立验证均有加速筛选。候选仅写入 hipc44.json，服务不自动加载。未执行的候选不计入实测。
+
+## 12 月 29 日十波验收通过
+
+北京时间 03:08:44 完成 pages44_confirm。88 并发，十波连续补位，880/880 成功，零抢占。每请求输入 122112，输出 1078。沿用 609 个样本，按原顺序循环。16 卡 TP2 DP8 EP16，DFly K3 合成接受长度设为 4，实测平均 3.98893。DecodeBenchConnector 使用 kv_both 和 startup_fill，前缀缓存开启。平均每请求本地命中 115968、连接器命中 6143，合计 122111。结果仅适用于该合成 D 端测试。
+
+客户端 mean TPOT 24.933214233677262 ms，P95 25.46343598607214 ms。全程 280.485757619 s，3.137414204 RPS，输出 3382.132512 tok/s，单卡 12682.996920 TPM。客户端取各请求首个至最后一个输出的间隔除以 1077 后再平均。服务端 mean TPOT 25.21408 ms 仅作对照。分组见 pages44_long.txt，第四、八组的均值高于 25 ms，按全部请求的客户端均值验收。
+
+validated.tar.gz 的 SHA256 为 3f5192438cdadbbb57381484eb4272fe688b75588e9930be2dd204bee89b49b4。包含 37 个修改文件、完整补丁、算子计划、专家映射、启动和测试脚本、逐请求数据、Prometheus 快照和控制器日志。已从容器原包干净重建并比对目录，本地再次校验 37 个文件的哈希并复算 880 条记录。原始样本和模型需沿用容器内的数据。服务日志位于原实验目录 logs/d_20261229_025641.log。退出时进程管理器强制回收部分工作进程，并有共享信号与信号量等清理告警。退出后本任务进程为零，16 张卡各占用 2 MiB，本轮启动后创建的 /dev/shm 普通文件无残留。
+
+### 单独复现 pages44
+
+在原容器 target12k 目录下操作。使用空目录解压，保持原实验记录不变。以下命令会启动 16 卡服务，需在节点空闲时执行。
+
+```bash
+mkdir replay_pages44
+tar -xzf validated.tar.gz -C replay_pages44
+cd replay_pages44
+ln -s ../../payloads payloads
+bash restore.sh pages44
+bash serve_pages44.sh
+```
+
+第二个终端在 replay_pages44 中先做预热和五波筛选，然后在同一服务上另起客户端跑十波。只读复算历史结果可单独执行最后一条命令。
+
+```bash
+python3 sweep.py --manual 16x1 88x5
+python3 sweep.py --manual 88x10
+python3 report.py
+```
