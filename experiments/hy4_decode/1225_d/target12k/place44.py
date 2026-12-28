@@ -29,7 +29,10 @@ def place(x, order):
     for n, weight in zip(sizes, (.25, 1., .7, .25)):
         tiles = (x + n - 1) // n
         features.append(tiles * (weight ** .5 / tiles.mean()))
-    f = np.concatenate(features)
+    return balance(np.concatenate(features), order)
+
+
+def balance(f, order):
     gram = f.T @ f
     d = gram.diagonal()
     distance = d[:, None] + d[None, :] - 2 * gram
