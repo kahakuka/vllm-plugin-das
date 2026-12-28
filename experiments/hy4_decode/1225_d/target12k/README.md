@@ -14,12 +14,15 @@ python3 build_shared.py
 python3 build_moe.py hook
 python3 build_moe.py
 python3 build_diag44.py
+python3 build_head.py
+python3 build_place44.py
+python3 build_lm.py
 cp plan_run.json plan.json
 ```
 
 `odd40` 将每组 9 个请求的索引分为两组各 5 个，合并时丢弃重复的边界请求。用 `slot72x3` 与 `wide40` 比较。`diag_wide` 在全局 rank 0 记录各层时间，运行 `python3 ../target9k/read_ticks.py wide_ticks` 查看。诊断轮不参与达标判定。
 
-`diag_wide` 在启动服务前单独运行 `tune_wide.py`，测试 36、40、44、48 行的 INT8 投影。仅在输出与默认方案逐位一致且五次测量的中位耗时下降超过 2% 时保留该形状的计划。结果写入 `logs/tune_wide.log`，`odd44lt`、`odd44tail`、`shared44lt`、`moe44lt` 和 `diag_moe44` 使用新目录 `lt_wide`。其余配置继续读取原 `ltplans`。对照 `odd40` 的 80 并发和 `odd44lt` 的 80 并发时，注意后者还提高了序列上限。
+`diag_wide` 在启动服务前单独运行 `tune_wide.py`，测试 36、40、44、48 行的 INT8 投影。仅在输出与默认方案逐位一致且五次测量的中位耗时下降超过 2% 时保留该形状的计划。结果写入 `logs/tune_wide.log`，`odd44lt`、`odd44tail`、`shared44lt`、`moe44lt`、`diag_moe44` 和 `place44` 使用新目录 `lt_wide`。其余配置继续读取原 `ltplans`。对照 `odd40` 的 80 并发和 `odd44lt` 的 80 并发时，注意后者还提高了序列上限。
 
 `odd44tail` 在 `odd44lt` 基础上启用已有的 ByteLevel 流式解码器前缀优化，送入模型的 122112 个 token 保持不变。`check_tail.py` 对比 33 个样本各 128 个输出片段。首次 CPU 测试 4224 个片段逐个一致，初始化和首个片段合计耗时中位数从 38.53 ms 降至 0.82 ms。这项测试无法代替完整服务的客户端计时。
 
@@ -54,3 +57,17 @@ cp plan_run.json plan.json
 离线微测结果保存在 `moe_bench.txt`。第一段矩阵乘法保留提示值 16。第二段改用 32，在相同的 24 组输入上中位耗时从 72.451 µs 降至 62.414 µs。13 个调度方案的有效行均与对应基准逐位一致。仓库附带实测 `moe_hints.json`，按前面的命令可复现实验配置。需要重新筛选时，在空闲 GPU 上单独运行 `tune_moe.py`，并在生成 `moelt` 前核对选择结果。
 
 `diag_moe44` 记录各卡每层专家行数和 DFly 各阶段的 GPU 时间戳。进入试验目录执行 `python3 read_diag44.py`，仅读取 16 个 rank 文件都已生成、77 个 MoE 层各自路由总数均为 352×8 的样本。诊断包含额外采样开销，不用于性能验收。
+
+## 共享专家结果与 352 行负载均衡
+
+`shared44lt` 日志确认共享专家已在辅助流上运行。88、80 和固定槽位 84 并发的客户端 mean TPOT 分别为 27.08171、26.96902 和 28.61787 ms。此轮同时改变了队列数，无法将差异单独归因于共享专家。后续保留原调度和两个队列。
+
+`place44.py measured` 从 `diag_moe44` 记录的各卡物理位置还原逻辑专家号，使用第 512 步落盘的数据拟合，另取第 640 和 768 步落盘的数据验证。每个窗口只保留 77 层路由计数完整的样本。对每层迭代交换两个专家的位置，降低各卡行数与 16、32、64 行块数的方差。所有层都需验证 256 个专家一一对应。仅 `D_MAP=tiles44.json` 的试验启动前生成实测映射，记录在 `logs/place44.log`。
+
+`python3 place44.py estimate` 可用早期的 512 行诊断记录离线测试算法。在两组未参与拟合的估算样本中，平均每层最忙卡的行数下降 6.69% 和 2.91%，16 行块数下降 4.90% 和 1.28%。此估算不用于正式服务。
+
+## TP2 词表投影实验
+
+启动前离线微测见 `head_bench.txt`。BF16 输入、FP32 累加与输出，权重形状为 60416×6144。11 行的投影从 1392.96 µs 降至 416.35 µs，44 行从 1403.69 µs 降至 600.75 µs。两种随机输入上的全部候选均与 torch.mm 输出逐位一致。单卡微测结果不能直接换算为客户端时延。
+
+在 `moelt` 生成后执行 `python3 build_lm.py` 创建 `lm44` 目录和差异文件。仅替换上述两种连续输入的投影，其他形状继续用 torch.mm。首次调用若在图捕获外，逐位比对输出并记录 `HY4 lm44 verified`。图捕获内首次调用仅记录 `HY4 lm44 captured`。实际生效形状及吞吐以服务日志和客户端结果为准。

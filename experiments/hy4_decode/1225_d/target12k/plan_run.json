@@ -118,6 +118,27 @@
       "D_MAP": "tiles.json",
       "D_DRAFT_EAGER": "false",
       "D_QUEUES": "2",
+      "D_INTERVAL": "4",
+      "D_TUNE_HEAD": "1"
+    },
+    "tiers": [
+      "16x1",
+      "88x3",
+      "84x3"
+    ]
+  },
+  {
+    "name": "lm44",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "lm44",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
       "D_INTERVAL": "4"
     },
     "tiers": [
@@ -143,6 +164,26 @@
     "tiers": [
       "16x1",
       "88x2"
+    ]
+  },
+  {
+    "name": "place44",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "moelt",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles44.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "88x3",
+      "84x3"
     ]
   },
   {
