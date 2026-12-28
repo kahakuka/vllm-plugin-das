@@ -17,6 +17,7 @@ python3 build_diag44.py
 python3 build_head.py
 python3 build_place44.py
 python3 build_lm.py
+python3 build_bmm44.py
 cp plan_run.json plan.json
 ```
 
@@ -71,3 +72,9 @@ cp plan_run.json plan.json
 启动前离线微测见 `head_bench.txt`。BF16 输入、FP32 累加与输出，权重形状为 60416×6144。11 行的投影从 1392.96 µs 降至 416.35 µs，44 行从 1403.69 µs 降至 600.75 µs。两种随机输入上的全部候选均与 torch.mm 输出逐位一致。单卡微测结果不能直接换算为客户端时延。
 
 在 `moelt` 生成后执行 `python3 build_lm.py` 创建 `lm44` 目录和差异文件。仅替换上述两种连续输入的投影，其他形状继续用 torch.mm。首次调用若在图捕获外，逐位比对输出并记录 `HY4 lm44 verified`。图捕获内首次调用仅记录 `HY4 lm44 captured`。实际生效形状及吞吐以服务日志和客户端结果为准。
+
+## MoE 调度实测与 44 行注意力投影
+
+`moe44lt` 的 88 并发三波全部成功，264 个原始请求逐条核对为 122112/1078。按客户端每条 generation_ms 除以 1077 再求平均，mean TPOT 为 26.00934 ms，P95 为 26.61015 ms。RPS 2.97940，单卡输出 12044.23 TPM，零抢占。分波 mean 分别为 25.9702、25.9692 和 26.0887 ms。84 并发为 26.68335 ms、11293.88 TPM。两轮时延都未通过。
+
+`build_bmm44.py` 在 `D_TUNE_BMM44=1` 的试验启动前单独使用第 3 号设备。按模型内实际步长测试 32 个头的 Q 和 V 两种批量矩阵乘法，随后按 8 至 12 个序列测试词表投影，记录输出与现有算子的逐位一致性。微测与服务分开执行。
