@@ -22,6 +22,47 @@
     ]
   },
   {
+    "name": "diag_wide",
+    "k": 3,
+    "seq": 10,
+    "env": {
+      "D_OVERLAY": "wide_ticks",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4",
+      "D_TUNE_INT8": "1"
+    },
+    "tiers": [
+      "16x1",
+      "80x2"
+    ]
+  },
+  {
+    "name": "odd44lt",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "oddlt",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "88x3",
+      "slot88x3",
+      "80x3"
+    ]
+  },
+  {
     "name": "odd40",
     "k": 3,
     "seq": 10,
@@ -38,28 +79,7 @@
     "tiers": [
       "16x1",
       "slot72x3",
-      "72x3",
-      "slot68x3",
-      "slot64x3"
-    ]
-  },
-  {
-    "name": "diag_wide",
-    "k": 3,
-    "seq": 10,
-    "env": {
-      "D_OVERLAY": "wide_ticks",
-      "D_TP": "2",
-      "D_DP": "8",
-      "D_APIS": "8",
-      "D_MAP": "tiles.json",
-      "D_DRAFT_EAGER": "false",
-      "D_QUEUES": "2",
-      "D_INTERVAL": "4"
-    },
-    "tiers": [
-      "16x1",
-      "80x2"
+      "80x3"
     ]
   },
   {
@@ -79,8 +99,7 @@
     "tiers": [
       "16x1",
       "96x3",
-      "slot80x3",
-      "slot72x3"
+      "slot80x3"
     ]
   },
   {
@@ -100,8 +119,7 @@
     "tiers": [
       "16x1",
       "slot80x3",
-      "72x3",
-      "64x3"
+      "80x3"
     ]
   },
   {
@@ -121,8 +139,7 @@
     "tiers": [
       "16x1",
       "80x3",
-      "slot72x3",
-      "64x3"
+      "slot80x3"
     ]
   }
 ]

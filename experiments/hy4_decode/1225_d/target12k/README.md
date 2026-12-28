@@ -7,10 +7,13 @@
 ```bash
 python3 build_odd.py
 python3 build_diag.py
+python3 build_lt.py
 cp plan_run.json plan.json
 ```
 
 `odd40` 将每组 9 个请求的索引分为两组各 5 个，合并时丢弃重复的边界请求。用 `slot72x3` 与 `wide40` 比较。`diag_wide` 在全局 rank 0 记录各层时间，运行 `python3 ../target9k/read_ticks.py wide_ticks` 查看。诊断轮不参与达标判定。
+
+`diag_wide` 在启动服务前单独运行 `tune_wide.py`，测试 36、40、44、48 行的 INT8 投影。仅在输出与默认方案逐位一致且五次测量的中位耗时下降超过 2% 时保留该形状的计划。结果写入 `logs/tune_wide.log`，只在 `odd44lt` 使用新目录 `lt_wide`。其余配置继续读取原 `ltplans`。对照 `odd40` 的 80 并发和 `odd44lt` 的 80 并发时，注意后者还提高了序列上限。
 
 启动时执行 `python3 -u start_at.py`。控制器使用独占锁，等待 16 张卡空闲后启动服务。控制器不会停止其他容器。日志位于 `logs/`，逐请求数据位于 `runs/`。生成 `all.csv` 和 `long_pass.csv` 用 `python3 report.py`。
 
