@@ -34,3 +34,11 @@ cp plan_run.json plan.json
 `diag_wide` 的 160 请求全部成功，客户端 mean TPOT 25.53832 ms、单卡 11148.08 TPM。用 `python3 ../target9k/read_ticks.py wide_ticks` 分析 rank 0 时间戳。`wide_ticks_00768.npy` 中 127 个步长的中位数为 102.68 ms，主模型 90.94 ms，后续阶段 11.72 ms。各层累计 MLA 段约 19.45 ms，MoE 第二次矩阵乘法结束至 MLP 返回约 13.76 ms。后一段包括共享专家、通信及其等待，无法单独归因于通信。
 
 生成 `oddlt` 后执行 `python3 build_shared.py`，生成独立的 `sharedlt` 目录和差异文件。共享专家的两个投影均为本地计算时，实验优先使用已有的辅助流与事件同步机制，使共享专家能与路由专家并行。脚本验证了 13 种分支条件。服务启动后检查日志中是否出现 `HY4 replicated shared FFN using runner auxiliary stream`。实际收益以客户端测试为准。
+
+## 88 并发和专家矩阵乘法调度
+
+`odd44lt` 的 88 并发三波共 264 个请求，客户端 mean TPOT 26.27414 ms，单卡 11903.41 TPM。固定槽位的 88 并发为 26.83788 ms、11712.44 TPM。80 并发为 26.58422 ms、10765.04 TPM。三个短测均未通过时延要求。
+
+生成 `oddlt` 后用 `python3 build_moe.py hook` 添加服务启动前的离线微测。仅在 `D_TUNE_MOE=1` 且无 `moe_hints.json` 时运行。脚本按 352/512 缩放旧的 512 行路由记录，使用当前专家布局，分别按总行数、16 行块数和 32 行块数选取负载最高的 rank。24 组样本保存在 `moe_counts.json`，用于比较两次 W4A8 矩阵乘法的调度。各候选的全部有效行必须与原方案逐位一致，且中位耗时至少降低 2% 才考虑切换。这里的估算样本只供筛选。
+
+核查 `logs/tune_moe.log` 后可执行 `python3 build_moe.py` 为新调度生成独立的 `moelt` 目录和差异文件。只对指定的两种投影尺寸、704 行容量和原始提示值 16 生效。没有符合条件的方案时保留原服务配置。

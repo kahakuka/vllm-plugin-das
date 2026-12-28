@@ -96,7 +96,8 @@
       "D_DRAFT_EAGER": "false",
       "D_QUEUES": "4",
       "D_INTERVAL": "4",
-      "D_TAIL": "1"
+      "D_TAIL": "1",
+      "D_TUNE_MOE": "1"
     },
     "tiers": [
       "16x1",
