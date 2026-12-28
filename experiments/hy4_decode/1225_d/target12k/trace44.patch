@@ -1,0 +1,56 @@
+--- a/vllm/v1/worker/gpu/dp_utils.py
++++ b/vllm/v1/worker/gpu/dp_utils.py
+@@ -15,6 +15,25 @@
+     CudaGraphManager,
+ )
+ from vllm.v1.worker.ubatch_utils import check_ubatch_thresholds, get_num_ubatches
++
++
++import os
++import time
++
++_trace_root = os.getenv("HY4_D_1228_ROOT")
++_trace_file = None
++_trace_counts = None
++
++
++def _save_trace(desc):
++    global _trace_file
++    if _trace_file is None:
++        _trace_file = open(
++            f"{_trace_root}/logs/dp44_{os.getpid()}.csv", "a", buffering=1
++        )
++    ts, rows = _trace_counts
++    print(ts, desc.cg_mode.name, desc.num_tokens, *rows[0], *rows[2], *rows[5],
++          sep=",", file=_trace_file)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -77,6 +96,11 @@
+         tensor[:] = tensor[:, dp_rank, None].clone()
+     else:
+         get_dp_group().cpu_all_reduce_(tensor)
++
++    global _trace_counts
++    if (_trace_root and dp_size == 8 and dp_rank == 0 and parallel_config is not None
++            and torch.distributed.get_rank() == 0):
++        _trace_counts = time.perf_counter_ns(), tensor.tolist()
+ 
+     num_tokens_across_dp = tensor[0]
+     cg_mode_across_dp = tensor[1]
+@@ -311,7 +335,7 @@
+             )
+         return batch_desc, dp_sync_state
+ 
+-    return sync_cudagraph_and_dp_padding(
++    result = sync_cudagraph_and_dp_padding(
+         cudagraph_manager,
+         batch_desc,
+         num_tokens,
+@@ -326,3 +350,6 @@
+         uniform_decode=uniform_decode,
+         allow_skip_drafts=allow_skip_drafts,
+     )
++    if _trace_counts is not None and parallel_config is not None:
++        _save_trace(result[0])
++    return result

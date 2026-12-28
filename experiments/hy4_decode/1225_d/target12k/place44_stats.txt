@@ -1,0 +1,25 @@
+runs/place44/c88x3 n 264 stream chunks/request 266.95
+  client mean TPOT 24.98309 ms, generation 26906.8 ms, server decode 27435.9 ms
+  server interval 101.615 ms, % above each ms threshold {100: 78.941, 150: 0.25, 200: 0.25}
+  client TTFT 1872.2 ms, server queue 0.1 ms, prefill 752.1 ms
+runs/place44_confirm/c88x10 n 880 stream chunks/request 269.23
+  client mean TPOT 26.47892 ms, generation 28517.8 ms, server decode 28764.2 ms
+  server interval 106.534 ms, % above each ms threshold {100: 99.701, 150: 0.552, 200: 0.383}
+  client TTFT 964.9 ms, server queue 0.2 ms, prefill 416.0 ms
+runs/place44/c88x3 mean TPOT 24.983091717829243 output TPM/card 12344.583416826144
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 88        2236.35      25.02370      25.57383
+ 89-176        1848.59      24.78124      25.13425
+177-264        1531.61      25.14433      25.78351
+runs/place44_confirm/c88x10 mean TPOT 26.478917260345426 output TPM/card 12046.001359671958
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 88        1609.15      25.64131      26.18116
+ 89-176        1360.35      26.35733      27.05060
+177-264        1079.46      26.38927      26.87945
+265-352         863.66      26.52592      26.87244
+353-440         821.67      26.63888      26.96948
+441-528         798.05      26.55509      26.86598
+529-616         825.97      26.66338      27.10782
+617-704         829.95      26.49906      26.85359
+705-792         742.95      26.75380      26.98303
+793-880         717.40      26.76512      27.16332

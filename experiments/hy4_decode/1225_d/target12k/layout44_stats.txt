@@ -1,0 +1,29 @@
+[ROCT-Thunk-Interface/src/rocmgr.c:444, WARNING]: Version mismatch
+baseline us 224.13
+layout (1, 256, True) 225.89 us identical
+layout (1, 256, False) 225.82 us identical
+different (1, 128, True)
+layout (4, 256, True) 228.54 us identical
+layout (4, 256, False) 233.61 us identical
+different (4, 128, True)
+layout (16, 256, True) 229.31 us identical
+layout (16, 256, False) 229.18 us identical
+different (16, 128, True)
+layout (32, 256, True) 228.71 us identical
+layout (32, 256, False) 228.95 us identical
+different (32, 128, True)
+layout (2, 256, True) 223.91 us identical
+layout (2, 256, False) 232.88 us identical
+different (2, 128, True)
+layout (8, 256, True) 229.99 us identical
+layout (8, 256, False) 234.65 us identical
+different (8, 128, True)
+recheck us 225.48 (2, 256, True) 225.65 225.61
+verified (2, 256, True) sink True invalid
+verified (2, 256, True) sink True clustered
+verified (2, 256, True) sink True random
+verified (2, 256, True) sink False invalid
+verified (2, 256, True) sink False clustered
+verified (2, 256, True) sink False random
+passed layout (2, 256, True)
+Warning: Resource leak detected by SharedSignalPool, 40 Signals leaked.
