@@ -192,7 +192,7 @@
     "k": 3,
     "seq": 11,
     "env": {
-      "D_OVERLAY": "moelt",
+      "D_OVERLAY": "lm44",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -205,6 +205,26 @@
       "16x1",
       "88x3",
       "84x3"
+    ]
+  },
+  {
+    "name": "shard44",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "shard44",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4",
+      "D_SHARD_SAMPLE": "1"
+    },
+    "tiers": [
+      "16x1",
+      "88x3"
     ]
   },
   {
