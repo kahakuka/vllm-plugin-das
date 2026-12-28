@@ -1,0 +1,14 @@
+4096 16 {'MODE': 1162, 'PERSISTENT_MULTIPLIER': 16} us 120.891 all live rows identical
+4096 32 {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 4} us 120.918 all live rows identical
+4096 8 {'MODE': 1162, 'PERSISTENT_MULTIPLIER': 8} us 120.646 all live rows identical
+4096 14 {'MODE': 1162, 'PERSISTENT_MULTIPLIER': 4} us 129.574 all live rows identical
+4096 4 {'MODE': 1162, 'PERSISTENT_MULTIPLIER': 12} us 120.82 all live rows identical
+4096 56 {'MODE': 1642, 'PERSISTENT_MULTIPLIER': 4} us 123.164 all live rows identical
+4096 84 {'MODE': 1070} us 156.682 all live rows identical
+4096 128 {'MODE': 1642, 'PERSISTENT_MULTIPLIER': 8} us 123.255 all live rows identical
+6144 16 {'MODE': 1161, 'PERSISTENT_MULTIPLIER': 8} us 72.451 all live rows identical
+6144 32 {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 8} us 62.414 all live rows identical
+6144 56 {'MODE': 1642, 'PERSISTENT_MULTIPLIER': 4} us 64.978 all live rows identical
+6144 84 {'MODE': 1070} us 86.593 all live rows identical
+6144 128 {'MODE': 1642, 'PERSISTENT_MULTIPLIER': 12} us 73.479 all live rows identical
+selected [16, 32]

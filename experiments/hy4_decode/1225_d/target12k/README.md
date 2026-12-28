@@ -10,12 +10,16 @@ python3 build_diag.py
 python3 build_lt.py
 python3 check_tail.py
 python3 build_tail.py
+python3 build_shared.py
+python3 build_moe.py hook
+python3 build_moe.py
+python3 build_diag44.py
 cp plan_run.json plan.json
 ```
 
 `odd40` 将每组 9 个请求的索引分为两组各 5 个，合并时丢弃重复的边界请求。用 `slot72x3` 与 `wide40` 比较。`diag_wide` 在全局 rank 0 记录各层时间，运行 `python3 ../target9k/read_ticks.py wide_ticks` 查看。诊断轮不参与达标判定。
 
-`diag_wide` 在启动服务前单独运行 `tune_wide.py`，测试 36、40、44、48 行的 INT8 投影。仅在输出与默认方案逐位一致且五次测量的中位耗时下降超过 2% 时保留该形状的计划。结果写入 `logs/tune_wide.log`，仅 `odd44lt` 和 `odd44tail` 使用新目录 `lt_wide`。其余配置继续读取原 `ltplans`。对照 `odd40` 的 80 并发和 `odd44lt` 的 80 并发时，注意后者还提高了序列上限。
+`diag_wide` 在启动服务前单独运行 `tune_wide.py`，测试 36、40、44、48 行的 INT8 投影。仅在输出与默认方案逐位一致且五次测量的中位耗时下降超过 2% 时保留该形状的计划。结果写入 `logs/tune_wide.log`，`odd44lt`、`odd44tail`、`shared44lt`、`moe44lt` 和 `diag_moe44` 使用新目录 `lt_wide`。其余配置继续读取原 `ltplans`。对照 `odd40` 的 80 并发和 `odd44lt` 的 80 并发时，注意后者还提高了序列上限。
 
 `odd44tail` 在 `odd44lt` 基础上启用已有的 ByteLevel 流式解码器前缀优化，送入模型的 122112 个 token 保持不变。`check_tail.py` 对比 33 个样本各 128 个输出片段。首次 CPU 测试 4224 个片段逐个一致，初始化和首个片段合计耗时中位数从 38.53 ms 降至 0.82 ms。这项测试无法代替完整服务的客户端计时。
 
@@ -42,3 +46,11 @@ cp plan_run.json plan.json
 生成 `oddlt` 后用 `python3 build_moe.py hook` 添加服务启动前的离线微测。仅在 `D_TUNE_MOE=1` 且无 `moe_hints.json` 时运行。脚本按 352/512 缩放旧的 512 行路由记录，使用当前专家布局，分别按总行数、16 行块数和 32 行块数选取负载最高的 rank。24 组样本保存在 `moe_counts.json`，用于比较两次 W4A8 矩阵乘法的调度。各候选的全部有效行必须与原方案逐位一致，且中位耗时至少降低 2% 才考虑切换。这里的估算样本只供筛选。
 
 核查 `logs/tune_moe.log` 后可执行 `python3 build_moe.py` 为新调度生成独立的 `moelt` 目录和差异文件。只对指定的两种投影尺寸、704 行容量和原始提示值 16 生效。没有符合条件的方案时保留原服务配置。
+
+## 88 并发实测和分段计时
+
+`odd44tail` 减少了首字等待，88 并发客户端 mean TPOT 为 26.60766 ms，单卡 11868.45 TPM。80 并发为 26.47656 ms，单卡 10913.83 TPM。均未达标。`moe44lt` 继续使用 `odd44lt` 的前端设置。
+
+离线微测结果保存在 `moe_bench.txt`。第一段矩阵乘法保留提示值 16。第二段改用 32，在相同的 24 组输入上中位耗时从 72.451 µs 降至 62.414 µs。13 个调度方案的有效行均与对应基准逐位一致。仓库附带实测 `moe_hints.json`，按前面的命令可复现实验配置。需要重新筛选时，在空闲 GPU 上单独运行 `tune_moe.py`，并在生成 `moelt` 前核对选择结果。
+
+`diag_moe44` 记录各卡每层专家行数和 DFly 各阶段的 GPU 时间戳。进入试验目录执行 `python3 read_diag44.py`，仅读取 16 个 rank 文件都已生成、77 个 MoE 层各自路由总数均为 352×8 的样本。诊断包含额外采样开销，不用于性能验收。

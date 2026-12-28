@@ -107,6 +107,45 @@
     ]
   },
   {
+    "name": "moe44lt",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "moelt",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "88x3",
+      "84x3"
+    ]
+  },
+  {
+    "name": "diag_moe44",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "moe_ticks",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "88x2"
+    ]
+  },
+  {
     "name": "odd40",
     "k": 3,
     "seq": 10,
