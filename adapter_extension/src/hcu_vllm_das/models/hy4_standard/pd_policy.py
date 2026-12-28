@@ -74,11 +74,20 @@ def validate_standard_pd_parallel(parallel, *, kv_role, enforce_eager,
         )
 
 
+def is_decode_bench(transfer):
+    return (
+        getattr(transfer, "kv_connector", None) == "DecodeBenchConnector"
+        and getattr(transfer, "kv_connector_module_path", None) is None
+        and getattr(transfer, "kv_role", None) == "kv_both"
+        and getattr(transfer, "kv_connector_extra_config", {}).get("startup_fill") is True
+    )
+
+
 def classify_standard_hy4_role(config):
     """Return producer/decode only for an explicit standard VL target.
 
     Standalone PCP16 HT remains a one-token prefill role; local DP16 is decode.
-    A connector, if present, must be this installed direct Mooncake owner.
+    DecodeBench with startup fill runs as standalone decode alongside direct Mooncake PD.
     Other connectors and topologies remain unsupported.
     """
     if not is_standard_vl_target(config.model_config.hf_config):
@@ -87,7 +96,7 @@ def classify_standard_hy4_role(config):
     role = "kv_consumer"
     if transfer is None and config.parallel_config.prefill_context_parallel_size == 16:
         role = "kv_producer"
-    if transfer is not None:
+    if transfer is not None and not is_decode_bench(transfer):
         if (
             getattr(transfer, "kv_connector", None) != "MooncakeConnector"
             or getattr(transfer, "kv_connector_module_path", None)
