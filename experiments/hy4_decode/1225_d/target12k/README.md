@@ -137,3 +137,11 @@ DecodeBenchConnector 同步填充至最后一个 token，原调度器的长预�
 首次 place44 的映射输出与压测客户端同名，创建客户端日志时退出，未产生性能数据。原日志保存在节点的 logs/failed_place44_0210。build_place44.py 将映射日志改到 logs/place44_map.log，测量仍使用 logs/place44.log。
 
 在 qlm 和 align44 已生成后运行 `python3 build_layout44.py`。脚本生成 layout44.py，逐一检查六种布局的 45056 个向量偏移，并在服务启动脚本中添加可选的测量步骤。plan_run.json 仅给 align44 设置 D_TUNE_MLA44=1，在启动服务前用空闲卡测试 44 行、32 个头、2048 个选中位置的 D576 注意力。测试只调整部分结果的存储顺序和归并网格。tune_mla44.py 对照原实现的输出、最大值和对数归一化项，检查图重放、无效位置、相邻行索引相同以及有无 sink 等情况。结果写入 logs/tune_mla44.log，服务仍使用原实现。
+
+### 长测延迟分解
+
+`python3 latency44.py runs/lm44/c88x3 runs/lm44_confirm/c88x10` 用压测前后的 Prometheus 差分核对各请求平均 270 次服务端输出间隔，再用原始客户端记录复算 TPOT。lm44 三波和十波的服务端输出平均间隔分别为 101.638 和 107.088 ms，超过 100 ms 的占比从 66.84% 增至 99.84%。客户端生成耗时增加约 1858 ms，其中服务端解码增加约 1472 ms。后续重点检查持续负载下的解码步耗时，验收仍只用客户端 mean TPOT。
+
+`python3 sensors44.py 32 >logs/place44_sensors.csv` 每五秒只读采样 16 卡核心和显存频率、温度与功率。plan_run.json 中还未启动的 40 行和 48 行对比试验均切换到已经逐值验证相应词表投影的 qlm，优先评估 80 和 96 并发。
+
+place44 的 88 并发三波实测 264/264，抢占为零，平均接受长度 3.98893。客户端 mean TPOT 24.98309 ms，P95 25.66143 ms，RPS 3.05370，单卡 12344.58 TPM。其服务端输出间隔比 lm44 三波仅短 0.023 ms，单次短测不足以确认重排有稳定收益。明细见 latency44.txt。

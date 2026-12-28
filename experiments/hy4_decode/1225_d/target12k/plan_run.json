@@ -268,11 +268,11 @@
     ]
   },
   {
-    "name": "odd40",
+    "name": "qlm40",
     "k": 3,
     "seq": 10,
     "env": {
-      "D_OVERLAY": "odd",
+      "D_OVERLAY": "qlm",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -283,16 +283,16 @@
     },
     "tiers": [
       "16x1",
-      "slot72x3",
-      "80x3"
+      "80x3",
+      "slot80x3"
     ]
   },
   {
-    "name": "wide48",
+    "name": "qlm48",
     "k": 3,
     "seq": 12,
     "env": {
-      "D_OVERLAY": "wide",
+      "D_OVERLAY": "qlm",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -304,15 +304,15 @@
     "tiers": [
       "16x1",
       "96x3",
-      "slot80x3"
+      "slot92x3"
     ]
   },
   {
-    "name": "wide40low",
+    "name": "qlm40low",
     "k": 3,
     "seq": 10,
     "env": {
-      "D_OVERLAY": "wide",
+      "D_OVERLAY": "qlm",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -323,16 +323,16 @@
     },
     "tiers": [
       "16x1",
-      "slot80x3",
-      "80x3"
+      "80x3",
+      "slot80x3"
     ]
   },
   {
-    "name": "wide40q4",
+    "name": "qlm40q4",
     "k": 3,
     "seq": 10,
     "env": {
-      "D_OVERLAY": "wide",
+      "D_OVERLAY": "qlm",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
