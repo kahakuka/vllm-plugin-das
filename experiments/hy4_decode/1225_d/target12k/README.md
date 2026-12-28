@@ -171,3 +171,13 @@ align44 的 88 并发短测为 24.92042 ms，十波长测为 26.03905 ms、单�
 idx44 的 DP 同步记录中，805 个满载步骤的各 DP 组实际均为 44 行，主机间隔平均 100.415 ms，中位数 100.530 ms。客户端 264/264 成功，平均 TPOT 25.11404 ms、单卡 12322.35 TPM，未通过时延条件。见 idx44_stats.txt。
 
 resident44_stats.txt 记录 17 组配置的两类索引测试。34 次输出比对均通过。两种输入下综合表现最好的配置仍为保留全部 8 个分片、按原顺序处理。含 sink 的复测中，随机索引为 226.04 微秒，两次基线分别为 225.60 和 226.26 微秒。组内重复索引为 211.25 微秒，两次基线分别为 211.16 和 211.08 微秒。保留原有服务内核。
+
+### 外部 KV 页复用实验
+
+cap24 已在服务日志中确认生效，88 并发三波的 264 个请求全部成功，零抢占，平均接受长度 3.98893。客户端 mean TPOT 25.07015 ms，单卡 12319.70 TPM，未通过时延条件。
+
+启动时填充的 KV 页若被解码写过，下次分配时不会再次初始化。pages44 验证这种复用是否影响持续运行时的性能。执行 python3 build_pages44.py 从 qlm 生成独立副本。仅在 DecodeBenchConnector 启用 startup_fill 时，对外部 KV 优先分配未被解码写入的空闲页。给部分填满的尾页加上可能写入的标记。其他空闲页仍可用于解码，候选不足时按原队列顺序补足。不改动 KV 内容、命中判断、请求、采样或计时。物理页分配变化可能影响合成 KV 值和专家负载，结果只用于这个 D 端测试场景。
+
+用 PYTHONPATH="$PWD/pages44" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES='' python3 test_pages44.py 验证分配、释放、退回原队列、前缀缓存淘汰和释放回调。四组各 1200 次随机操作通过。pages44.patch 在 qlm 原文件上重新应用后与实验代码逐字节一致。
+
+首轮先跑 88 并发五波，检查日志中 HY4 startup-fill page preference active 和 HY4 deferred decoded pages for external KV，记录是否出现 free page fallback。用 python3 check_pages44.py runs/pages44/c88x5 复算原始客户端数据和服务端计数，验证本地命中与连接器命中之和为每请求 122111 个 token。此前七组对照数据见 pages44_baseline.txt。仍须另行通过十波长测才算达标。
