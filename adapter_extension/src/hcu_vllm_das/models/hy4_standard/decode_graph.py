@@ -66,9 +66,9 @@ def enabled(config):
     ):
         return False
     transfer = config.kv_transfer_config
-    if transfer is None:
+    from .pd_policy import DIRECT_MOONCAKE_MODULE, is_decode_bench
+    if transfer is None or is_decode_bench(transfer):
         return True
-    from .pd_policy import DIRECT_MOONCAKE_MODULE
     return (
         transfer.kv_connector == "MooncakeConnector"
         and transfer.kv_connector_module_path == DIRECT_MOONCAKE_MODULE

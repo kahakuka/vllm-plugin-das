@@ -45,6 +45,28 @@ def enable(monkeypatch):
     monkeypatch.setenv("VLLM_USE_BREAKABLE_CUDAGRAPH", "1")
 
 
+def test_decode_bench_startup_fill(monkeypatch):
+    from hcu_vllm_das.models.hy4_standard import pd_policy
+    enable(monkeypatch)
+    cfg = config()
+    cfg.kv_transfer_config = NS(
+        kv_connector="DecodeBenchConnector", kv_connector_module_path=None,
+        kv_role="kv_both", kv_connector_extra_config={"startup_fill": True},
+    )
+    assert policy().enabled(cfg)
+    assert pd_policy.classify_standard_hy4_role(cfg) == "decode"
+    assert not pd_policy.requires_last_prompt_replay(cfg)
+    for field, value in (
+        ("kv_role", "kv_producer"), ("kv_connector_module_path", "foreign"),
+        ("kv_connector_extra_config", {"startup_fill": False}),
+    ):
+        invalid = deepcopy(cfg)
+        setattr(invalid.kv_transfer_config, field, value)
+        assert not policy().enabled(invalid)
+        with pytest.raises(ValueError):
+            pd_policy.classify_standard_hy4_role(invalid)
+
+
 def test_optin_accepts_target_mixed_graph_with_independent_eager_draft(monkeypatch):
     enable(monkeypatch)
     cfg = config()
