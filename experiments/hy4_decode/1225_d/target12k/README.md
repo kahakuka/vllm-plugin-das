@@ -19,12 +19,13 @@ python3 build_place44.py
 python3 build_lm.py
 python3 build_bmm44.py
 python3 build_qlm.py
+python3 build_shard.py
 cp plan_run.json plan.json
 ```
 
 `odd40` 将每组 9 个请求的索引分为两组各 5 个，合并时丢弃重复的边界请求。用 `slot72x3` 与 `wide40` 比较。`diag_wide` 在全局 rank 0 记录各层时间，运行 `python3 ../target9k/read_ticks.py wide_ticks` 查看。诊断轮不参与达标判定。
 
-`diag_wide` 在启动服务前单独运行 `tune_wide.py`，测试 36、40、44、48 行的 INT8 投影。仅在输出与默认方案逐位一致且五次测量的中位耗时下降超过 2% 时保留该形状的计划。结果写入 `logs/tune_wide.log`，`odd44lt`、`odd44tail`、`shared44lt`、`moe44lt`、`diag_moe44` 和 `place44` 使用新目录 `lt_wide`。其余配置继续读取原 `ltplans`。对照 `odd40` 的 80 并发和 `odd44lt` 的 80 并发时，注意后者还提高了序列上限。
+`diag_wide` 在启动服务前单独运行 `tune_wide.py`，测试 36、40、44、48 行的 INT8 投影。仅在输出与默认方案逐位一致且五次测量的中位耗时下降超过 2% 时保留该形状的计划。结果写入 `logs/tune_wide.log`，`odd44lt`、`odd44tail`、`shared44lt`、`moe44lt`、`diag_moe44`、`place44` 以及 `lm44`、`qlm` 和 `shard44` 派生配置使用新目录 `lt_wide`。其余配置继续读取原 `ltplans`。对照 `odd40` 的 80 并发和 `odd44lt` 的 80 并发时，注意后者还提高了序列上限。
 
 `odd44tail` 在 `odd44lt` 基础上启用已有的 ByteLevel 流式解码器前缀优化，送入模型的 122112 个 token 保持不变。`check_tail.py` 对比 33 个样本各 128 个输出片段。首次 CPU 测试 4224 个片段逐个一致，初始化和首个片段合计耗时中位数从 38.53 ms 降至 0.82 ms。这项测试无法代替完整服务的客户端计时。
 
@@ -91,3 +92,11 @@ cp plan_run.json plan.json
 `lm44` 的 16 个进程均核对了 11 行和 44 行投影。88 并发三波完成 264/264，客户端 mean TPOT 24.90409 ms，P95 25.84109 ms，单卡 12317.94 TPM，RPS 3.04711，零抢占。与同并发的 `moe44lt` 比，mean TPOT 降低 1.10525 ms。84 并发的 mean 为 26.61569 ms，未通过。三波成绩仅用于挑选长测配置。
 
 在 `python3 build_qlm.py` 后执行 `python3 build_shard.py`，增加分片采样候选。仅 `D_SHARD_SAMPLE=1` 时开启批次分片采样。该候选在 TP2 各 rank 上先计算本地词表分片的 logits，沿用框架的分发和采样逻辑，保留原有 soft cap。需要在服务上独立验证。`place44` 候选沿用已短测的 `lm44`，更换专家映射。
+
+## 长测核验与调度对照
+
+`python3 waves.py runs/lm44/c88x3 runs/lm44_confirm/c88x10` 先核对逐请求长度、客户端耗时、服务端计数差值，再按请求索引每 88 条分组。客户端持续补充请求，组间可能重叠。每组的 P95 只供参考。十波验收使用全部 880 条的未舍入 mean。
+
+`cadence8` 沿用 `qlm44`，将 DP 接收新请求的调度间隔由 4 步改成 8 步，测试能否减少各 rank 在不同步长混入首个 token 的次数。同时记录 TTFT 和包含首字的整轮输出吞吐。用相同并发分别测轮转和固定 rank 补位。
+
+`finalize12.py` 只在 `confirmed.json` 已生成时执行。脚本复核原始数据并在临时目录重新应用完整差异，逐文件比较通过后导出启动脚本、修改的源码、哈希与结果包。
