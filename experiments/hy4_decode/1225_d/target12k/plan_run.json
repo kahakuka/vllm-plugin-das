@@ -219,7 +219,8 @@
       "D_MAP": "tiles.json",
       "D_DRAFT_EAGER": "false",
       "D_QUEUES": "2",
-      "D_INTERVAL": "8"
+      "D_INTERVAL": "8",
+      "D_TUNE_MLA44": "1"
     },
     "tiers": [
       "16x1",

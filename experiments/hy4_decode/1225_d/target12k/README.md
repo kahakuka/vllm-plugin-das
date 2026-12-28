@@ -131,3 +131,9 @@ qlm44 的 88 并发三波共 264 个请求全部成功，客户端 mean TPOT 25.
 DecodeBenchConnector 同步填充至最后一个 token，原调度器的长预填充判断不会限制这类新请求。计划中的 cadence8 已改为 align44，在 qlm 独立副本内将 8 步调度间隔应用到尚无计算进度的 DecodeBenchConnector 普通等待请求。保留 KV 持有队列、恢复请求及其他连接器原有路径。客户端连续补位，等待时间计入 TTFT 和整轮吞吐。
 
 `python3 build_align44.py` 检查 24 种条件组合。align44.patch 已在 qlm 的调度器副本上重新应用并逐字节比对。服务日志应出现 `HY4 aligned D admissions active`。分别测试按序号分配和按释放的 DP 位置补位，检查首字时间及整轮耗时。
+
+### 44 行稀疏注意力的中间结果排布
+
+首次 place44 的映射输出与压测客户端同名，创建客户端日志时退出，未产生性能数据。原日志保存在节点的 logs/failed_place44_0210。build_place44.py 将映射日志改到 logs/place44_map.log，测量仍使用 logs/place44.log。
+
+在 qlm 和 align44 已生成后运行 `python3 build_layout44.py`。脚本生成 layout44.py，逐一检查六种布局的 45056 个向量偏移，并在服务启动脚本中添加可选的测量步骤。plan_run.json 仅给 align44 设置 D_TUNE_MLA44=1，在启动服务前用空闲卡测试 44 行、32 个头、2048 个选中位置的 D576 注意力。测试只调整部分结果的存储顺序和归并网格。tune_mla44.py 对照原实现的输出、最大值和对数归一化项，检查图重放、无效位置、相邻行索引相同以及有无 sink 等情况。结果写入 logs/tune_mla44.log，服务仍使用原实现。

@@ -6,7 +6,7 @@ p = Path('serve_d_126.sh')
 old = p.read_text()
 assert old.count('profile_args=()') == 1 and 'place44.py' not in old
 new = old.replace('profile_args=()', '''if [[ ${D_MAP:-} == tiles44.json ]]; then
-  OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u place44.py measured >logs/place44.log 2>&1
+  OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u place44.py measured >logs/place44_map.log 2>&1
   python3 lease.py check
 fi
 profile_args=()''')
