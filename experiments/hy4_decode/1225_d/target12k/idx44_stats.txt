@@ -1,0 +1,28 @@
+runs/idx44/c88x3 n 264 stream chunks/request 267.46
+  client mean TPOT 25.11404 ms, generation 27047.8 ms, server decode 27486.4 ms
+  server interval 101.801 ms, % above each ms threshold {100: 69.22, 150: 0.348, 200: 0.335}
+  client TTFT 1780.7 ms, server queue 0.1 ms, prefill 859.7 ms
+runs/idx44/c88x3 mean TPOT 25.11403814887382 output TPM/card 12322.353298921847
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 88        2338.18      24.97199      25.98069
+ 89-176        1618.76      25.01984      25.93851
+177-264        1385.12      25.35029      25.73972
+logs/dp44_848613.csv category mode padded_tokens n mean_ms median_ms sum_s
+full FULL 44 805 100.415 100.530 80.83
+gap NONE 1 1 47285.054 47285.054 47.29
+gap NONE 32 1 1210.076 1210.076 1.21
+gap NONE 40 1 1484.649 1484.649 1.48
+gap NONE 44 1 34680.981 34680.981 34.68
+mixed NONE 1 1 741.102 741.102 0.74
+mixed NONE 2 2 612.418 612.418 1.22
+mixed NONE 5 2 677.541 677.541 1.36
+mixed NONE 40 1 589.123 589.123 0.59
+partial FULL 4 13 130.345 64.011 1.69
+partial FULL 8 272 82.859 80.114 22.54
+partial FULL 12 1 594.713 594.713 0.59
+partial FULL 24 2 366.314 366.314 0.73
+partial FULL 32 2 173.742 173.742 0.35
+partial FULL 40 3 307.154 211.348 0.92
+partial FULL 44 5 257.184 215.239 1.29
+partial NONE 4 2 609.751 609.751 1.22
+partial NONE 32 1 599.294 599.294 0.60

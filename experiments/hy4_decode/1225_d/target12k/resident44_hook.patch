@@ -1,0 +1,13 @@
+--- a/serve_d_126.sh
++++ b/serve_d_126.sh
+@@ -59,6 +59,10 @@
+   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_mla44.py >logs/tune_mla44.log 2>&1 || echo "See logs/tune_mla44.log"
+   python3 lease.py check
+ fi
++if [[ ${D_TUNE_RESIDENT44:-0} == 1 ]]; then
++  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_resident44.py >logs/tune_resident44.log 2>&1 || echo "See logs/tune_resident44.log"
++  python3 lease.py check
++fi
+ profile_args=()
+ if [[ -n ${D_PROFILE_DIR:-} ]]; then
+   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
