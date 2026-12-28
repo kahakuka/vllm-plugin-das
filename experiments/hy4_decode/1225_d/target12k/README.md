@@ -20,6 +20,7 @@ python3 build_lm.py
 python3 build_bmm44.py
 python3 build_qlm.py
 python3 build_shard.py
+python3 build_idx44.py
 cp plan_run.json plan.json
 ```
 
@@ -104,3 +105,9 @@ cp plan_run.json plan.json
 ### lm44 十波复核
 
 同一服务完成 880/880，零抢占，单卡 11975.09 TPM，客户端 mean TPOT 26.62922 ms，P95 27.11062 ms，未通过。使用 609 个输入循环补足 880 个请求。原始数据保存在节点 `runs/lm44_confirm/c88x10/`，分组对比见 `lm44_comparison.txt`。第一组 mean 已是 25.70782 ms，后九组均超过 26.5 ms。相比 88 并发三波短测，平均首字时间由 2016 ms 缩短为 961 ms，但整轮平均每 88 个请求用时由 28.88 s 增至 29.71 s。需同时检查稳态生成耗时和包含首字开销的输出吞吐。
+
+## 索引和 Q 投影重叠试验
+
+`idx44` 基于 `qlm`。在 44 行且本层需要索引时，先完成 Q 的低秩投影和归一化，让辅助流计算稀疏索引，主流同时计算 Q 升维投影、KV 归一化及旋转位置编码。主流在 MLA 读取索引前等待辅助流完成。其余形状、跳过索引的层及分段捕获路径保持原顺序。
+
+`python3 build_idx44.py` 从修改后的方法中提取执行代码，用模拟流检查 6 种调用顺序，包括同流、没有辅助流、分段捕获等回退场景。补丁在临时副本上以零模糊匹配重新应用，结果与候选文件一致。服务验证需检查 `HY4 index overlap 44 active`，并用 88 并发与 `qlm44` 比较客户端数据。
