@@ -1,0 +1,19 @@
+{
+  "40_10816_6144.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "40_6144_2048.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "40_8192_2048.plan": "Cijk_Alik_Bljk_I8BS_MT128x64x256_TT8_2_WG16_32_1_MFWGS512_SLC_WGM1_bias_channelwise\n",
+  "40_160_6144.plan": "Cijk_Alik_Bljk_I8BS_MT16x16x512_TT2_2_WG8_8_4_MFWGS256_WGM1_bias_channelwise\n",
+  "44_10816_6144.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "44_6144_8192.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "44_6144_2048.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "44_8192_2048.plan": "Cijk_Alik_Bljk_I8BS_MT128x64x256_TT8_2_WG16_32_1_MFWGS512_SLC_WGM1_bias_channelwise\n",
+  "44_4096_2048.plan": "Cijk_Alik_Bljk_I8BS_MT64x64x128_TT4_4_WG16_16_1_MFWGS256_WGM1_bias_channelwise\n",
+  "44_160_6144.plan": "Cijk_Alik_Bljk_I8BS_MT16x16x512_TT2_2_WG8_8_4_MFWGS256_WGM1_bias_channelwise\n",
+  "48_6144_2048.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "48_8192_2048.plan": "Cijk_Alik_Bljk_I8BS_MT128x64x256_TT8_2_WG16_32_1_MFWGS512_SLC_WGM1_bias_channelwise\n",
+  "36_10816_6144.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "36_6144_8192.plan": "Cijk_Alik_Bljk_I8BS_MT96x64x256_TT6_2_WG16_32_1_MFWGS512_SLC_WGM8_bias_channelwise\n",
+  "36_4096_2048.plan": "Cijk_Alik_Bljk_I8BS_MT64x64x128_TT4_4_WG16_16_1_MFWGS256_WGM1_bias_channelwise\n",
+  "36_160_6144.plan": "Cijk_Alik_Bljk_I8BS_MT16x16x512_TT2_2_WG8_8_4_MFWGS256_WGM1_bias_channelwise\n",
+  "36_12288_2048.plan": "Cijk_Alik_Bljk_I8BS_MT192x64x128_TT6_4_WG32_16_1_MFWGS512_WGM8_bias_channelwise\n"
+}
