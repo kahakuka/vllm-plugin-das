@@ -155,3 +155,9 @@ layout44_stats.txt 记录了 18 种排布。128 列归并的输出与基准有�
 在 build_idx44.py 之后运行 `python3 build_trace44.py`，仅在 idx44 实验中由全局 rank 0 记录目标模型的 DP 同步时刻、各组填充前的 token 数和请求数、实际图模式与填充大小。用 `python3 trace_report44.py logs/dp44_*.csv` 按前一步的负载分组。大于一秒的间隔和空步单列，主机侧间隔包含调度开销。已用模拟数据核对满载、部分负载、混合及空闲四组统计。
 
 从 qlm 单独执行 `python3 build_cap24.py` 生成 cap24。目标模型 MoE 输入在 TP2 下已经按序列切分，44 行最多每卡 22 行。仅为该目标模型的 DeepEP LL 创建容量 24 的配置副本，每个本地专家的接收空间由 704 行减至 384 行。原有传入行数检查、设备侧专家计数、调度上限与草稿路径均保留。构建时验证 1 至 44 行及 48 种配置分支。cap24.patch 和 trace44.patch 已在 qlm 的对应文件上重新应用并逐字节对比。实际启动应核对 `HY4 TP2 SP target LL capacity 24` 日志。
+
+### 满载时各阶段耗时
+
+`python3 drift44.py logs` 读取原 diag_moe44 的 16 卡设备计数器。仅统计 77 层均处理 352 行且各卡计时完整的步骤，先在同一张卡上计算时间差，再对 16 卡取均值。drift44.txt 的四个窗口包含 466 个完整步骤。各窗口中 MoE 耗时中位数相差约 1.19 ms，MLA 只相差约 0.04 ms。这批数据只有两波，尚不足以解释十波的耗时增长。
+
+先生成 moe_ticks 和 qlm，再运行 `python3 build_drift44.py`。脚本逐文件核对插桩前的内容，将相同计时点应用到 qlm 副本，日志单独保存在 logs/drift44。diag_drift44 计划跑六波，结束后运行 `python3 drift44.py logs/drift44`。采样会增加设备工作量，该配置只做诊断。

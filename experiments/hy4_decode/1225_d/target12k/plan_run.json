@@ -287,6 +287,25 @@
     ]
   },
   {
+    "name": "diag_drift44",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "drift44",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "88x6"
+    ]
+  },
+  {
     "name": "qlm40",
     "k": 3,
     "seq": 10,
