@@ -1,0 +1,30 @@
+--- a/hcu_vllm_das/hy4_ll_experts.py
++++ b/hcu_vllm_das/hy4_ll_experts.py
+@@ -157,7 +157,7 @@
+     cfg = get_current_vllm_config()
+     if _standard_target_supported(cfg, moe, quant, prepare):
+         logger.info_once('Standard HY4 LL native expected-M floor64, '
+-                         'native activation persistent128 at clamp10, hint128 otherwise; '
++                         'native activation persistent32 at clamp10, hint128 otherwise; '
+                          'native math and device counts unchanged')
+         return NativeExpectedMMaskedExperts(
+             moe, quant, weights, native_activation_ops(ops), capacity, dispatchers)
+--- a/hcu_vllm_das/moe/hy4_native_activation.py
++++ b/hcu_vllm_das/moe/hy4_native_activation.py
+@@ -8,7 +8,7 @@
+ 
+ @triton.jit
+ def _quantize(X, Q, S, COUNTS, T: tl.constexpr, COUNT_STRIDE: tl.constexpr,
+-              PARALLEL: tl.constexpr = 128):
++              PARALLEL: tl.constexpr = 32):
+     expert = tl.program_id(0)
+     row = tl.program_id(1)
+     end = tl.load(COUNTS + expert * COUNT_STRIDE)
+@@ -38,6 +38,6 @@
+     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
+     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)
+     if capacity:
+-        _quantize[(experts, 128)](value, output, scale, counts, capacity, counts.stride(0),
++        _quantize[(experts, 32)](value, output, scale, counts, capacity, counts.stride(0),
+                                  num_warps=4, enable_fp_fusion=False)
+     return output, scale

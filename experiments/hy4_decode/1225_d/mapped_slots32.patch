@@ -1,0 +1,21 @@
+diff -uNr '--exclude=__pycache__' '--exclude=*.pyc' mapped/hcu_vllm_das/hy4_fused_routing.py mapped_slots32/hcu_vllm_das/hy4_fused_routing.py
+--- mapped/hcu_vllm_das/hy4_fused_routing.py	2026-12-25 23:03:39.873805337 +0800
++++ mapped_slots32/hcu_vllm_das/hy4_fused_routing.py	2026-12-26 19:55:06.324372103 +0800
+@@ -89,7 +89,7 @@
+ 
+ def _route(self,hidden_states,router_logits,indices_type,*,input_ids=None):
+     weights, ids = _select(self,hidden_states,router_logits,indices_type,input_ids=input_ids)
+-    return weights, self._hy4_slots[ids].to(ids.dtype)
++    return weights, self._hy4_slots[ids]
+ 
+ def attach(model,cfg):
+     if not enabled(cfg):return model
+@@ -109,7 +109,7 @@
+                 or not _routing_contract(router)
+                 or router._compute_routing.__func__ is not GroupedTopKRouter._compute_routing):
+             continue
+-        router._hy4_slots = runner.expert_map_manager.hy4_slots
++        router._hy4_slots = runner.expert_map_manager.hy4_slots.to(torch.int32)
+         router._hcu_native_grouped_compute=router._compute_routing.__func__
+         router._compute_routing=MethodType(_route,router)
+         attached+=1

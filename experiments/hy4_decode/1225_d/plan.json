@@ -1,0 +1,1113 @@
+[
+  {
+    "name": "ref5",
+    "adopt": 2079236,
+    "client": 2079240
+  },
+  {
+    "name": "k3_b32",
+    "k": 3,
+    "seq": 8,
+    "tiers": [
+      "1x1",
+      "16x1",
+      "64x1",
+      "96x1",
+      "112x1",
+      "128x1",
+      "128x2"
+    ],
+    "env": {
+      "D_PROFILE_DIR": "/home/shantf/hy4_test/xiabo/033/1225_d/runs/k3_b32/traces"
+    }
+  },
+  {
+    "name": "k3_m16_p32",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "m16_p32"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x1"
+    ]
+  },
+  {
+    "name": "k3_m32_p64",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "m32_p64"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x1"
+    ]
+  },
+  {
+    "name": "k3_split",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "split"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "96x1",
+      "128x1",
+      "128x2"
+    ]
+  },
+  {
+    "name": "diag_ticks",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "ticks"
+    },
+    "tiers": [
+      "16x1",
+      "128x1"
+    ]
+  },
+  {
+    "name": "k3_m64_p32",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "m64_p32"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x1"
+    ]
+  },
+  {
+    "name": "k3_dgraph",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "draftgraph",
+      "D_DRAFT_EAGER": "false"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x1",
+      "128x2"
+    ]
+  },
+  {
+    "name": "k3_ragged",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "ragged"
+    },
+    "tiers": [
+      "1x1",
+      "16x1",
+      "64x1",
+      "96x1",
+      "128x1",
+      "128x3"
+    ]
+  },
+  {
+    "name": "k3_gate",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "gate"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x1",
+      "128x2"
+    ]
+  },
+  {
+    "name": "k3_shm",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "shm",
+      "HCU_VLLM_HY4_DP_METADATA_SHM": "1"
+    },
+    "tiers": [
+      "16x1",
+      "128x1",
+      "128x2"
+    ]
+  },
+  {
+    "name": "k3_raggraph",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "raggraph",
+      "D_DRAFT_EAGER": "false"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x1",
+      "128x3"
+    ]
+  },
+  {
+    "name": "k3_raglt",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "raglt"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x1",
+      "128x3"
+    ]
+  },
+  {
+    "name": "diag_rag",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "ragticks",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "128x1",
+      "160x1",
+      "192x1"
+    ]
+  },
+  {
+    "name": "k3_rag48",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "ragged",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "64x1",
+      "96x1",
+      "128x1",
+      "144x2",
+      "160x2",
+      "176x2",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_group",
+    "k": 3,
+    "seq": 10,
+    "env": {
+      "D_OVERLAY": "grouped",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x2",
+      "48x2",
+      "96x2",
+      "128x3",
+      "144x2",
+      "160x3"
+    ]
+  },
+  {
+    "name": "k3_layered",
+    "k": 3,
+    "seq": 10,
+    "env": {
+      "D_OVERLAY": "grouped",
+      "D_APIS": "4",
+      "DEEPEP_ENABLE_LL_LAYERED_OPT": "1"
+    },
+    "tiers": [
+      "16x1",
+      "64x1",
+      "128x2",
+      "160x2"
+    ]
+  },
+  {
+    "name": "k3_resident",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "resident",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "64x1",
+      "128x2",
+      "144x2",
+      "160x2",
+      "192x2"
+    ]
+  },
+  {
+    "name": "k3_rag64",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "ragged",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "128x1",
+      "192x1",
+      "224x2",
+      "256x2"
+    ]
+  },
+  {
+    "name": "k3_native4",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "native4",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x2",
+      "48x1",
+      "128x3",
+      "144x2",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_sync_ll",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "sync_ll",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x2",
+      "128x2",
+      "192x2"
+    ]
+  },
+  {
+    "name": "k3_res64",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "resident",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "32x2",
+      "64x1",
+      "128x2",
+      "192x2",
+      "208x2",
+      "224x2",
+      "240x2",
+      "256x3"
+    ]
+  },
+  {
+    "name": "k3_res_small",
+    "k": 3,
+    "seq": 3,
+    "env": {
+      "D_OVERLAY": "resident",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "24x3",
+      "32x3",
+      "36x3",
+      "40x3",
+      "44x3",
+      "48x3",
+      "32x10",
+      "40x10"
+    ]
+  },
+  {
+    "name": "k3_zerocopy",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "zerocopy",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x2",
+      "128x2",
+      "192x2"
+    ]
+  },
+  {
+    "name": "k3_res80",
+    "k": 3,
+    "seq": 20,
+    "env": {
+      "D_OVERLAY": "resident",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x1",
+      "208x2",
+      "256x2",
+      "288x2",
+      "320x2"
+    ]
+  },
+  {
+    "name": "diag_skew",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "skew",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "32x1",
+      "128x2",
+      "192x1"
+    ]
+  },
+  {
+    "name": "k3_native32",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "native4",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "32x2",
+      "48x3",
+      "64x2",
+      "96x2",
+      "112x2",
+      "128x5"
+    ]
+  },
+  {
+    "name": "k3_dp8",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_DP": "8",
+      "D_APIS": "4",
+      "D_OVERLAY": "dp8"
+    },
+    "tiers": [
+      "8x1",
+      "16x2",
+      "32x2",
+      "48x2",
+      "64x3",
+      "80x2",
+      "96x3"
+    ]
+  },
+  {
+    "name": "k3_bal",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "balance",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x2",
+      "48x2",
+      "64x2",
+      "128x3",
+      "144x2",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_b48",
+    "k": 3,
+    "seq": 12,
+    "tiers": [
+      "16x1",
+      "64x1",
+      "96x1",
+      "128x1",
+      "144x1",
+      "160x1",
+      "192x1"
+    ]
+  },
+  {
+    "name": "k3_blocks",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "blocks",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "64x3",
+      "80x2",
+      "96x2",
+      "128x3"
+    ]
+  },
+  {
+    "name": "k3_dp8b",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_DP": "8",
+      "D_APIS": "4",
+      "D_OVERLAY": "dp8"
+    },
+    "tiers": [
+      "8x1",
+      "16x2",
+      "32x2",
+      "48x2",
+      "64x3",
+      "80x2",
+      "96x3"
+    ]
+  },
+  {
+    "name": "k4_b50",
+    "k": 4,
+    "seq": 10,
+    "tiers": [
+      "16x1",
+      "64x1",
+      "96x1",
+      "128x1",
+      "160x1"
+    ]
+  },
+  {
+    "name": "k3_mapped",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "64x2",
+      "96x2",
+      "128x3",
+      "144x2",
+      "192x2"
+    ]
+  },
+  {
+    "name": "k3_block12",
+    "k": 3,
+    "seq": 3,
+    "env": {
+      "D_OVERLAY": "blocks",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x2",
+      "32x5",
+      "34x3",
+      "36x3",
+      "38x3",
+      "40x3",
+      "42x3",
+      "44x3",
+      "46x3",
+      "48x5",
+      "32x10"
+    ]
+  },
+  {
+    "name": "k3_bgraph",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "bgraph",
+      "D_APIS": "4",
+      "D_DRAFT_EAGER": "false"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "64x2",
+      "96x2",
+      "112x2",
+      "128x3"
+    ]
+  },
+  {
+    "name": "k3_bnuma",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "blocks",
+      "D_APIS": "4",
+      "D_NUMA": "1"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "64x3",
+      "128x3"
+    ]
+  },
+  {
+    "name": "k3_bq8",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "blocks",
+      "D_APIS": "4",
+      "D_QUEUES": "8"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "64x3",
+      "128x3"
+    ]
+  },
+  {
+    "name": "k3_native64",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "native4",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "32x2",
+      "64x2",
+      "128x3",
+      "192x2",
+      "224x3",
+      "240x3",
+      "256x4"
+    ]
+  },
+  {
+    "name": "k3_map12",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "36x3",
+      "40x3",
+      "44x3",
+      "48x10"
+    ]
+  },
+  {
+    "name": "k3_map64",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x1",
+      "192x2",
+      "224x2",
+      "240x2",
+      "256x4"
+    ]
+  },
+  {
+    "name": "k3_tiles",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "4",
+      "D_MAP": "tiles.json"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "64x2",
+      "96x2",
+      "128x3",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_map32",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "64x3",
+      "96x3",
+      "128x5"
+    ]
+  },
+  {
+    "name": "k3_mapm16_p32",
+    "k": 3,
+    "seq": 10,
+    "env": {
+      "D_OVERLAY": "mapm16_p32",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "96x3",
+      "128x4",
+      "160x3"
+    ]
+  },
+  {
+    "name": "k3_mapm32_p64",
+    "k": 3,
+    "seq": 10,
+    "env": {
+      "D_OVERLAY": "mapm32_p64",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "96x3",
+      "128x4",
+      "160x3"
+    ]
+  },
+  {
+    "name": "k3_head16",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "head16",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "40x3",
+      "44x3",
+      "48x10",
+      "64x2",
+      "128x3"
+    ]
+  },
+  {
+    "name": "k3_heads",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "heads",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "48x3",
+      "64x3",
+      "96x3",
+      "128x5",
+      "160x3",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_map80",
+    "k": 3,
+    "seq": 20,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x1",
+      "256x2",
+      "288x3",
+      "320x4"
+    ]
+  },
+  {
+    "name": "k3_joined",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "joined",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "96x3",
+      "128x4",
+      "160x3",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_small4",
+    "k": 3,
+    "seq": 4,
+    "env": {
+      "D_OVERLAY": "mapm16_p32",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "44x3",
+      "48x10",
+      "52x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "k3_small8",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "mapm16_p32",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "32x10",
+      "40x10",
+      "48x10",
+      "64x3"
+    ]
+  },
+  {
+    "name": "k3_join2",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "join2",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x3",
+      "96x3",
+      "128x4",
+      "160x3",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_dual",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "dual",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "48x5",
+      "64x3",
+      "128x3",
+      "160x4",
+      "176x5",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_mapSLA",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "32x1",
+      "128x10",
+      "160x10",
+      "176x10",
+      "192x10"
+    ]
+  },
+  {
+    "name": "k3_map768",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x2",
+      "224x3",
+      "256x10"
+    ]
+  },
+  {
+    "name": "k3_lowrep",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "mapm16_p32",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "32x10",
+      "40x10",
+      "48x10"
+    ]
+  },
+  {
+    "name": "k3_edge",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x1",
+      "160x10",
+      "176x10",
+      "192x10"
+    ]
+  },
+  {
+    "name": "k3_dual2",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "dual2",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "32x3",
+      "40x10",
+      "48x10",
+      "96x2",
+      "128x3",
+      "160x3",
+      "176x3",
+      "192x3"
+    ]
+  },
+  {
+    "name": "k3_peakrep",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x1",
+      "240x10",
+      "256x10"
+    ]
+  },
+  {
+    "name": "k3_low10",
+    "k": 3,
+    "seq": 10,
+    "env": {
+      "D_OVERLAY": "mapm16_p32",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "32x10",
+      "40x10",
+      "48x10"
+    ]
+  },
+  {
+    "name": "k3_edge11",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "12"
+    },
+    "tiers": [
+      "128x1",
+      "160x10",
+      "176x10"
+    ]
+  },
+  {
+    "name": "k5_matched",
+    "k": 5,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "16x1",
+      "48x3",
+      "128x3",
+      "160x3",
+      "176x3"
+    ]
+  },
+  {
+    "name": "k3_tile8",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "mapm16_p32",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json"
+    },
+    "tiers": [
+      "16x1",
+      "44x10",
+      "46x10",
+      "48x10",
+      "40x10",
+      "42x10"
+    ]
+  },
+  {
+    "name": "k3_b32_hi",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x1",
+      "160x10",
+      "176x10",
+      "192x10",
+      "224x10"
+    ],
+    "batch": 32
+  },
+  {
+    "name": "k3_b40_hi",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "160x10",
+      "176x10",
+      "192x10",
+      "224x10"
+    ],
+    "batch": 40
+  },
+  {
+    "name": "k3_api16",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "16"
+    },
+    "tiers": [
+      "160x10",
+      "176x10",
+      "192x10",
+      "224x10"
+    ]
+  },
+  {
+    "name": "k3_api12",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "12"
+    },
+    "tiers": [
+      "160x10",
+      "176x10",
+      "192x10",
+      "224x10"
+    ]
+  },
+  {
+    "name": "k3_q8_hi",
+    "k": 3,
+    "seq": 16,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8",
+      "D_QUEUES": "8"
+    },
+    "tiers": [
+      "160x10",
+      "192x10",
+      "224x10"
+    ]
+  },
+  {
+    "name": "k3_seq8_hi",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "mapped",
+      "D_APIS": "8"
+    },
+    "tiers": [
+      "128x1",
+      "160x10",
+      "192x10"
+    ],
+    "batch": 32
+  }
+]

@@ -1,0 +1,11 @@
+--- a/hcu_vllm_das/hy4_d576.py
++++ b/hcu_vllm_das/hy4_d576.py
+@@ -71,7 +71,7 @@
+             init_logger(f'vllm.{__name__}').info_once('HY4 split D576 decode active')
+             parts = 8 if q.shape[0] <= 8 else 4 if q.shape[0] <= 16 else 2
+             return split(q, kv, indices, sm_scale, attn_sink, topk_length, out, parts)
+-        if not selected.get() or d_v != 512 or not resident_geometry(q, kv, indices):
++        if d_v != 512 or not resident_geometry(q, kv, indices):
+             return fallback(q, kv, indices, sm_scale, d_v, attn_sink, topk_length, out)
+         output, maximum, lse = resident_d576_with_sink(q, kv, indices, sm_scale, attn_sink, topk_length)
+         if out is not None:

@@ -1,0 +1,199 @@
+[
+  {
+    "name": "base64",
+    "k": 3,
+    "seq": 4,
+    "env": {
+      "D_OVERLAY": "row16",
+      "D_MAP": "tiles_low.json",
+      "D_APIS": "4"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "slot62x3"
+    ]
+  },
+  {
+    "name": "tp2_sp",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "tp2",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "4",
+      "D_MAP": "tiles_low.json"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "slot62x3"
+    ]
+  },
+  {
+    "name": "tp2idx",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "tp2idx",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "4",
+      "D_MAP": "tiles_low.json"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "slot62x3"
+    ]
+  },
+  {
+    "name": "tp2graph",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "tp2graph",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles_low.json",
+      "D_DRAFT_EAGER": "false"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "tp2rs",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "tp2rs",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles_low.json",
+      "D_DRAFT_EAGER": "false"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "slot60x3"
+    ]
+  },
+  {
+    "name": "tp2ll16",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "tp2ll16",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles_low.json",
+      "D_DRAFT_EAGER": "false"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "diag_rs",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "rsticks",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles_low.json",
+      "D_DRAFT_EAGER": "false"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x2"
+    ]
+  },
+  {
+    "name": "fastmla",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "fastmla",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "swapped",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "swapped",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2"
+    },
+    "tiers": [
+      "16x1",
+      "64x3",
+      "slot64x3"
+    ]
+  },
+  {
+    "name": "schain",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "schain",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "sgate",
+    "k": 3,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "sgate",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "64x3",
+      "slot64x3"
+    ]
+  }
+]

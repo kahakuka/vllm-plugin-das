@@ -1,0 +1,80 @@
+diff -uNr '--exclude=__pycache__' mapped/hcu_vllm_das/hy4_ll_experts.py dual2/hcu_vllm_das/hy4_ll_experts.py
+--- mapped/hcu_vllm_das/hy4_ll_experts.py	2026-12-21 20:26:32.791933060 +0800
++++ dual2/hcu_vllm_das/hy4_ll_experts.py	2026-12-26 03:27:14.311986985 +0800
+@@ -131,7 +131,24 @@
+         return ops.clamp_quant_ep(
+             value, limit=limit, mask_m=mask_m, expect_m=min(expect_m, 128))
+ 
++    def masked(a, b, out, counts, hint):
++        # Keep the GPU counts and quantization intact. Only select tested
++        # vendor GEMM schedules for the two HY4 projection widths.
++        up = out.shape[2] == 4096
++        if hint <= 24:
++            mode, multiplier = 1322, 4 if up else 8
++        elif up and hint >= 40:
++            mode, multiplier = 1070, 0
++        else:
++            mode, multiplier = 1642, 4
++        # Undo the provider's N32 view without moving or repacking data.
++        weight, scale = b
++        flat = weight.view(out.shape[0], out.shape[2], a[0].shape[2] // 2)
++        return ops.gemm_masked(a, (flat, scale), out, counts, 64, config={
++            'MODE': mode, 'PERSISTENT_MULTIPLIER': multiplier})
++
+     result = copy(ops)
++    result.gemm_masked = masked
+     result.clamp_quant_ep = clamp_quant_ep
+     return result
+ 
+@@ -147,7 +164,7 @@
+             self, global_num_experts, capacity, topk)
+         # Avoid undersized HIPC tiles under skew while keeping the native
+         # CPU estimate and capacity fallback. Device counts remain authoritative.
+-        return min(capacity, max(64, estimate))
++        return min(capacity, max(16, estimate))
+ 
+ 
+ def make_ll_experts(moe, quant, weights, ops, prepare):
+@@ -156,8 +173,8 @@
+         return HcuCTMaskedExperts(moe, quant, weights, ops, capacity, dispatchers)
+     cfg = get_current_vllm_config()
+     if _standard_target_supported(cfg, moe, quant, prepare):
+-        logger.info_once('Standard HY4 LL native expected-M floor64, '
+-                         'native activation persistent128 at clamp10, hint128 otherwise; '
++        logger.info_once('Standard HY4 LL dual shape based schedule, '
++                         'native activation persistent32 at clamp10, hint128 otherwise; '
+                          'native math and device counts unchanged')
+         return NativeExpectedMMaskedExperts(
+             moe, quant, weights, native_activation_ops(ops), capacity, dispatchers)
+diff -uNr '--exclude=__pycache__' mapped/hcu_vllm_das/moe/ct_w4a8_runtime.py dual2/hcu_vllm_das/moe/ct_w4a8_runtime.py
+--- mapped/hcu_vllm_das/moe/ct_w4a8_runtime.py	2026-12-21 20:26:32.815933226 +0800
++++ dual2/hcu_vllm_das/moe/ct_w4a8_runtime.py	2026-12-26 03:27:14.311986985 +0800
+@@ -415,7 +415,7 @@
+         if t!=self.max_num_tokens*self.num_dispatchers: raise ValueError('LL input exceeds expert workspace contract')
+         counts=expert_tokens_meta.expert_num_tokens
+         # The hint selects kernels. Device counts still bound every expert's rows.
+-        hint = self.expected_m(global_num_experts,t,topk_ids.shape[-1])
++        hint = topk_ids.shape[0]
+         use_hint = (self._small_batch_hint and e * self.num_dispatchers == global_num_experts
+                     and (global_num_experts, topk_ids.shape[1]) in ((384, 6), (128, 3)))
+         if use_hint:
+diff -uNr '--exclude=__pycache__' mapped/hcu_vllm_das/moe/hy4_native_activation.py dual2/hcu_vllm_das/moe/hy4_native_activation.py
+--- mapped/hcu_vllm_das/moe/hy4_native_activation.py	2026-12-21 20:26:32.817933240 +0800
++++ dual2/hcu_vllm_das/moe/hy4_native_activation.py	2026-12-26 00:17:11.257175748 +0800
+@@ -8,7 +8,7 @@
+ 
+ @triton.jit
+ def _quantize(X, Q, S, COUNTS, T: tl.constexpr, COUNT_STRIDE: tl.constexpr,
+-              PARALLEL: tl.constexpr = 128):
++              PARALLEL: tl.constexpr = 32):
+     expert = tl.program_id(0)
+     row = tl.program_id(1)
+     end = tl.load(COUNTS + expert * COUNT_STRIDE)
+@@ -38,6 +38,6 @@
+     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
+     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)
+     if capacity:
+-        _quantize[(experts, 128)](value, output, scale, counts, capacity, counts.stride(0),
++        _quantize[(experts, 32)](value, output, scale, counts, capacity, counts.stride(0),
+                                  num_warps=4, enable_fp_fusion=False)
+     return output, scale

@@ -1,0 +1,11 @@
+--- a/hcu_adapter/kernels/int8_scaled_mm_cpp.py
++++ b/hcu_adapter/kernels/int8_scaled_mm_cpp.py
+@@ -66,7 +66,7 @@
+     lib=ctypes.CDLL(str(target));fn=lib.hcu_int8_lt_run
+     fn.argtypes=[ctypes.c_int]*3+[ctypes.c_void_p]*6+[ctypes.c_char_p,ctypes.c_int]
+     fn.restype=ctypes.c_int
+-    lib.plan_root=directory/'plans'
++    lib.plan_root=Path('/home/shantf/hy4_test/xiabo/033/1225_d/ltplans')
+     return lib
+ 
+ 

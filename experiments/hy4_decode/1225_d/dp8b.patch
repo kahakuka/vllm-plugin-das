@@ -1,0 +1,152 @@
+diff -uNr '--exclude=__pycache__' native4/hcu_vllm_das/hy4_fused_routing.py dp8/hcu_vllm_das/hy4_fused_routing.py
+--- native4/hcu_vllm_das/hy4_fused_routing.py	2026-12-21 20:26:32.790933053 +0800
++++ dp8/hcu_vllm_das/hy4_fused_routing.py	2026-12-25 21:14:35.554628755 +0800
+@@ -38,7 +38,7 @@
+         and cfg.use_v2_model_runner and cfg.compilation_config.mode==0
+         and (hf.hidden_size,hf.n_routed_experts,hf.num_experts_per_tok)==(6144,256,8)
+         and (p.tensor_parallel_size,p.pipeline_parallel_size,p.prefill_context_parallel_size,
+-             p.decode_context_parallel_size,p.data_parallel_size)==(1,1,1,1,16)
++             p.decode_context_parallel_size,p.data_parallel_size)==(1,1,1,1,8)
+         and p.enable_expert_parallel and not p.enable_eplb and not p.enable_elastic_ep
+         and not getattr(p,'enable_dbo',False) and getattr(p,'ubatch_size',0) in (0,1)
+         and not envs.VLLM_BATCH_INVARIANT and not rocm_aiter_ops.is_fused_moe_enabled()
+@@ -101,7 +101,7 @@
+             continue
+         parallel=runner.moe_config.moe_parallel_config
+         if (parallel.all2all_backend!='deepep_low_latency'
+-                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,16,1,16)
++                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,8,1,8)
+                 or not _routing_contract(router)
+                 or router._compute_routing.__func__ is not GroupedTopKRouter._compute_routing):
+             continue
+@@ -109,5 +109,5 @@
+         router._compute_routing=MethodType(_route,router)
+         attached+=1
+     if attached:
+-        logger.info_once('HY4 native fused sigmoid routing enabled for DP16/EP16 LL')
++        logger.info_once('HY4 native fused sigmoid routing enabled for DP8/EP8 LL')
+     return model
+diff -uNr '--exclude=__pycache__' native4/hcu_vllm_das/hy4_ll_experts.py dp8/hcu_vllm_das/hy4_ll_experts.py
+--- native4/hcu_vllm_das/hy4_ll_experts.py	2026-12-21 20:26:32.791933060 +0800
++++ dp8/hcu_vllm_das/hy4_ll_experts.py	2026-12-25 21:14:35.562628810 +0800
+@@ -104,17 +104,17 @@
+     return (
+         cfg.model_config.dtype == torch.bfloat16
+         and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size)
+-        == (1, 16, 1, 16)
++        == (1, 8, 1, 8)
+         and actual.use_ep and actual.all2all_backend == 'deepep_low_latency'
+         and (moe.num_experts, moe.num_logical_experts, moe.num_local_experts,
+              moe.experts_per_token, moe.hidden_dim,
+-             moe.intermediate_size_per_partition) == (256, 256, 16, 8, 6144, 2048)
++             moe.intermediate_size_per_partition) == (256, 256, 32, 8, 6144, 2048)
+         and moe.in_dtype == torch.bfloat16 and moe.activation == MoEActivation.SILU
+         and not moe.has_bias and not moe.is_lora_enabled
+         and not moe.apply_router_weight_on_input
+         and type(capacity) is int and capacity > 0
+         and capacity == cfg.scheduler_config.max_num_batched_tokens
+-        and prepare.num_dispatchers() == 16
++        and prepare.num_dispatchers() == 8
+         and type(limit) in (int, float) and math.isfinite(limit) and limit > 0
+         and _device_arch() == 'gfx938'
+     )
+diff -uNr '--exclude=__pycache__' native4/hcu_vllm_das/models/hy4_standard/decode_graph.py dp8/hcu_vllm_das/models/hy4_standard/decode_graph.py
+--- native4/hcu_vllm_das/models/hy4_standard/decode_graph.py	2026-12-25 17:39:26.606161259 +0800
++++ dp8/hcu_vllm_das/models/hy4_standard/decode_graph.py	2026-12-25 21:14:35.539628651 +0800
+@@ -25,13 +25,13 @@
+     expected = {
+         "tensor_parallel_size": 1, "pipeline_parallel_size": 1,
+         "prefill_context_parallel_size": 1, "decode_context_parallel_size": 1,
+-        "data_parallel_size": 16,
++        "data_parallel_size": 8,
+     }
+     return (
+         all(type(getattr(parallel, name, None)) is int
+             and getattr(parallel, name) == value for name, value in expected.items())
+         and type(parallel.data_parallel_rank) is int
+-        and 0 <= parallel.data_parallel_rank < 16
++        and 0 <= parallel.data_parallel_rank < 8
+         and parallel.enable_expert_parallel
+         and parallel.all2all_backend == "deepep_low_latency"
+         and not any(getattr(parallel, name, False) for name in (
+diff -uNr '--exclude=__pycache__' native4/hcu_vllm_das/models/hy4_standard/pd_policy.py dp8/hcu_vllm_das/models/hy4_standard/pd_policy.py
+--- native4/hcu_vllm_das/models/hy4_standard/pd_policy.py	2026-12-25 17:39:26.605161253 +0800
++++ dp8/hcu_vllm_das/models/hy4_standard/pd_policy.py	2026-12-25 21:14:35.547628707 +0800
+@@ -43,7 +43,7 @@
+         "pipeline_parallel_size": 1,
+         "decode_context_parallel_size": 1,
+         "prefill_context_parallel_size": 16 if producer else 1,
+-        "data_parallel_size": 1 if producer else 16,
++        "data_parallel_size": 1 if producer else 8,
+     }
+     backends = (
+         ("deepep_high_throughput",)
+@@ -70,7 +70,7 @@
+     ):
+         raise ValueError(
+             "Standard VL requires eager fixed EP16: TP1/PP1/DCP1, "
+-            "PCP16/DP1 HT producer or PCP1/DP16 HT/LL decode; no DBO/EPLB/elastic EP"
++            "PCP16/DP1 HT producer or PCP1/DP8 HT/LL decode; no DBO/EPLB/elastic EP"
+         )
+ 
+ 
+diff -uNr '--exclude=__pycache__' native4/hcu_vllm_das/models/hy_v4_flash/dfly_topology.py dp8/hcu_vllm_das/models/hy_v4_flash/dfly_topology.py
+--- native4/hcu_vllm_das/models/hy_v4_flash/dfly_topology.py	2026-12-21 20:26:32.809933185 +0800
++++ dp8/hcu_vllm_das/models/hy_v4_flash/dfly_topology.py	2026-12-25 22:23:46.654949861 +0800
+@@ -24,7 +24,7 @@
+     dp = parallel.data_parallel_size
+     if (
+         type(dp) is not int
+-        or dp != 16
++        or dp != 8
+         or parallel.tensor_parallel_size != 1
+         or not parallel.enable_expert_parallel
+         or not 0 <= parallel.data_parallel_rank < dp
+@@ -38,7 +38,7 @@
+         )
+     ):
+         raise ValueError(
+-            "Standard HY4 VL/DFly requires eager TP1/DP16/EP16 with fixed DeepEP HT/LL and no DBO/EPLB"
++            "Standard HY4 VL/DFly requires eager TP1/DP8/EP8 with fixed DeepEP HT/LL and no DBO/EPLB"
+         )
+ 
+ 
+@@ -60,7 +60,7 @@
+     if dp_size == 1 or dummy_run:
+         return
+     if (
+-        dp_size != 16
++        dp_size != 8
+         or state is None
+         or (state.eager is not True
+             and not (allow_graph_target and state.eager is False))
+@@ -69,7 +69,7 @@
+         or not 0 <= local_reqs <= state.num_reqs
+     ):
+         raise ValueError(
+-            "DP16 DFly requires the target runner's existing admitted DP synchronization"
++            "DP8 DFly requires the target runner's existing admitted DP synchronization"
+         )
+ 
+ 
+diff -uNr '--exclude=__pycache__' native4/hcu_vllm_das/moe/hy4_native_activation.py dp8/hcu_vllm_das/moe/hy4_native_activation.py
+--- native4/hcu_vllm_das/moe/hy4_native_activation.py	2026-12-21 20:26:32.817933240 +0800
++++ dp8/hcu_vllm_das/moe/hy4_native_activation.py	2026-12-25 21:14:47.222709566 +0800
+@@ -27,13 +27,13 @@
+ 
+ def quantize(value, counts, *, limit):
+     """Counts are GPU-owned; callers guarantee each count lies in [0, T]."""
+-    if (value.ndim != 3 or value.shape[0] != 16 or value.shape[2] != 4096
++    if (value.ndim != 3 or value.shape[0] != 32 or value.shape[2] != 4096
+             or value.dtype != torch.bfloat16 or not value.is_cuda
+             or not value.is_contiguous() or limit != 10.):
+-        raise ValueError('HY4 native activation requires HIP BF16 [16,T,4096], clamp10')
+-    if (counts.shape != (16,) or counts.dtype != torch.int32
++        raise ValueError('HY4 native activation requires HIP BF16 [32,T,4096], clamp10')
++    if (counts.shape != (32,) or counts.dtype != torch.int32
+             or counts.device != value.device):
+-        raise ValueError('HY4 native activation requires 16 device INT32 counts')
++        raise ValueError('HY4 native activation requires 32 device INT32 counts')
+     experts, capacity, _ = value.shape
+     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
+     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)

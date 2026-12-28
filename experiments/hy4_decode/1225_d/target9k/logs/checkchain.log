@@ -1,0 +1,8 @@
+[ROCT-Thunk-Interface/src/rocmgr.c:444, WARNING]: Version mismatch
+16 relative L2 [0.0, 0.0, 0.0]
+12 relative L2 [0.0, 0.0, 0.0]
+8 relative L2 [0.0, 0.0, 0.0]
+4 relative L2 [0.0, 0.0, 3.135098722850671e-06]
+2 relative L2 [0.0, 0.0, 0.0]
+1 relative L2 [0.0, 0.0, 0.0]
+Warning: Resource leak detected by SharedSignalPool, 40 Signals leaked.

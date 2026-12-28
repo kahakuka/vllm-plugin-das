@@ -1,0 +1,59 @@
+diff -uNr '--exclude=__pycache__' mapped/hcu_vllm_das/join_proj.py joined/hcu_vllm_das/join_proj.py
+--- mapped/hcu_vllm_das/join_proj.py	1970-01-01 08:00:00.000000000 +0800
++++ joined/hcu_vllm_das/join_proj.py	2026-12-26 02:48:07.054860135 +0800
+@@ -0,0 +1,26 @@
++"""HY4 fixed checkpoint only: share the token quantizer and one projection."""
++import torch
++
++def project(layer,x):
++    a=layer.fused_qkv_a_proj
++    g=layer.linear_gate
++    if (g is None or layer.use_hpc_gated_mla or x.dtype!=torch.bfloat16
++        or not x.numel() or x.ndim!=2 or g.weight.shape!=(6144,16384)
++        or a.weight.shape!=(6144,2624) or a.bias is not None or g.bias is not None
++        or not all(getattr(m,'_hcu_lightop_int8_witness',None) for m in (a,g))):
++        return a(x)[0],None
++    from lightop.quant import per_token_quant_int8
++    first=not hasattr(layer,'_joined_qkv')
++    if first:
++        assert not torch.cuda.is_current_stream_capturing()
++        weights=torch.cat([a.weight.T,g.weight.T],0).T
++        scales=torch.cat([a.weight_scale.reshape(-1,1),g.weight_scale.reshape(-1,1)])
++        layer._joined_qkv=weights,scales
++    weights,scales=layer._joined_qkv
++    q,s=per_token_quant_int8(x.contiguous())
++    out=torch.ops.vllm.int8_scaled_mm_func(q,weights,s,scales,x.dtype,None)
++    qkv,gate=out.split([2624,16384],-1)
++    if first:
++        assert torch.equal(qkv,a(x)[0]) and torch.equal(gate,g(x)[0])
++        print('HY4 joined projections verified',flush=True)
++    return qkv.contiguous(),gate
+diff -uNr '--exclude=__pycache__' mapped/vllm/models/hy_v4/nvidia/attention.py joined/vllm/models/hy_v4/nvidia/attention.py
+--- mapped/vllm/models/hy_v4/nvidia/attention.py	2026-11-30 22:30:21.000000000 +0800
++++ joined/vllm/models/hy_v4/nvidia/attention.py	2026-12-26 02:48:07.152860807 +0800
+@@ -669,12 +669,14 @@
+         hidden_states: torch.Tensor,
+         llama_4_scaling: torch.Tensor | None = None,
+     ) -> torch.Tensor:
++        gate_score = None
+         q_c = None
+         if self.q_lora_rank is not None:
+             assert self.fused_qkv_a_proj is not None
+             assert self.q_a_layernorm is not None
+             assert self.q_b_proj is not None
+-            qkv_lora = self.fused_qkv_a_proj(hidden_states)[0]
++            from hcu_vllm_das.join_proj import project
++            qkv_lora, gate_score = project(self, hidden_states)
+             q_c, kv_lora = qkv_lora.split(
+                 [self.q_lora_rank, self.kv_lora_rank + self.qk_rope_head_dim],
+                 dim=-1,
+@@ -727,7 +729,8 @@
+                     attn_out,
+                 )
+             else:
+-                gate_score = self.linear_gate(hidden_states)[0]
++                if gate_score is None:
++                    gate_score = self.linear_gate(hidden_states)[0]
+                 if self.config.gating_type == "headwise":
+                     gate_score = gate_score.unsqueeze(-1)
+                     attn_out = attn_out.reshape(
