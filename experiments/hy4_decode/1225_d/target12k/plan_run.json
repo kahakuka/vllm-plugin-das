@@ -84,6 +84,28 @@
     ]
   },
   {
+    "name": "shared44lt",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "sharedlt",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "4",
+      "D_INTERVAL": "4",
+      "D_TAIL": "1"
+    },
+    "tiers": [
+      "16x1",
+      "88x3",
+      "80x3",
+      "slot84x3"
+    ]
+  },
+  {
     "name": "odd40",
     "k": 3,
     "seq": 10,
