@@ -1,0 +1,13 @@
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+pages44 88x5 440 24.86631 25.37804 12538.96747 116189.09091 5921.90909
+runs/pages44/c88x5 n 440 stream chunks/request 268.82
+  client mean TPOT 24.86631 ms, generation 26781.0 ms, server decode 27143.5 ms
+  server interval 100.532 ms, % above each ms threshold {100: 34.0, 150: 0.275, 200: 0.258}
+  client TTFT 1542.5 ms, server queue 0.1 ms, prefill 736.3 ms
+runs/pages44/c88x5 mean TPOT 24.8663138669116 output TPM/card 12538.967473358898
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 88        1907.37      24.84446      25.34334
+ 89-176        1487.48      24.83527      25.21874
+177-264        1324.06      24.96959      25.22591
+265-352        1652.38      24.83881      25.65043
+353-440        1341.31      24.84343      25.14103

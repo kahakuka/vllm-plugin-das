@@ -181,3 +181,11 @@ cap24 已在服务日志中确认生效，88 并发三波的 264 个请求全部
 用 PYTHONPATH="$PWD/pages44" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES='' python3 test_pages44.py 验证分配、释放、退回原队列、前缀缓存淘汰和释放回调。四组各 1200 次随机操作通过。pages44.patch 在 qlm 原文件上重新应用后与实验代码逐字节一致。
 
 首轮先跑 88 并发五波，检查日志中 HY4 startup-fill page preference active 和 HY4 deferred decoded pages for external KV，记录是否出现 free page fallback。用 python3 check_pages44.py runs/pages44/c88x5 复算原始客户端数据和服务端计数，验证本地命中与连接器命中之和为每请求 122111 个 token。此前七组对照数据见 pages44_baseline.txt。仍须另行通过十波长测才算达标。
+
+### 五波结果与后续候选
+
+pages44 在 88 并发五波测试中完成 440/440 请求，客户端 mean TPOT 24.86631 ms，P95 25.37804 ms，单卡 12538.97 TPM，RPS 3.10179。五组 mean TPOT 在 24.83527 到 24.96959 ms 之间。8 个调度器均记录外部页优先分配及跳过已写页，未记录回退。命中数、请求长度、抢占和耗时校验见 pages44_stats.txt。这组数据只用于筛选。
+
+若十波未通过，build_aligned_pages44.py 将 pages44 和 align44 两项修改合并，已通过两种补丁顺序的逐字节对照和语法检查。候选使用 tiles44.json 和调度间隔 8。
+
+hook_hipc44.py 在 shard44 启动前加上可选的单卡算子测试。tune_hipc44.py 使用实测的专家负载选择 HIPC 配置，按有效行与当前输出逐项一致、训练和独立验证均有加速筛选。候选仅写入 hipc44.json，服务不自动加载。未执行的候选不计入实测。

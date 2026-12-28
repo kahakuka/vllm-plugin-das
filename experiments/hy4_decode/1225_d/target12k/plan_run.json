@@ -287,6 +287,25 @@
     ]
   },
   {
+    "name": "aligned_pages44",
+    "k": 3,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "aligned_pages44",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles44.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "8"
+    },
+    "tiers": [
+      "16x1",
+      "88x3"
+    ]
+  },
+  {
     "name": "shard44",
     "k": 3,
     "seq": 11,
@@ -299,7 +318,8 @@
       "D_DRAFT_EAGER": "false",
       "D_QUEUES": "2",
       "D_INTERVAL": "4",
-      "D_SHARD_SAMPLE": "1"
+      "D_SHARD_SAMPLE": "1",
+      "D_TUNE_HIPC44": "1"
     },
     "tiers": [
       "16x1",
