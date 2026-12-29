@@ -74,7 +74,7 @@ if [[ ${D_TUNE_MLA48:-0} == 1 ]]; then
 fi
 if [[ ${D_TUNE_TP48:-0} == 1 || ${D_TUNE_TP48:-0} == wide || ${D_TUNE_TP48:-0} == proto ]]; then
   tp_log=logs/tune_tp48.log
-  if [[ $D_TUNE_TP48 == proto ]]; then tp_log=logs/tune_tp48_proto.log; fi
+  if [[ $D_TUNE_TP48 == proto ]]; then tp_log=logs/tune_tp48_supported.log; fi
   if [[ $D_TUNE_TP48 == wide ]]; then tp_log=logs/tune_tp48_wide.log; fi
   OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_tp48.py >"$tp_log" 2>&1 || echo "See $tp_log"
   python3 lease.py check
@@ -117,6 +117,10 @@ if [[ "$D_OVERLAY" == idx48 ]]; then
 fi
 if [[ ${D_TUNE_MORE:-0} == 1 && -f logs/profile48/loads44_15_00768.npy ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_hipc52.py 48 extended >logs/tune_hipc_more.log 2>&1 || echo "Extended HIPC search failed"
+  python3 lease.py check
+fi
+if [[ ${D_SIGNAL_TEST:-0} == 1 ]]; then
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_signal48.py >logs/check_signal48.log 2>&1 || echo "Signal check failed"
   python3 lease.py check
 fi
 if [[ "$D_OVERLAY" == mask48 ]]; then

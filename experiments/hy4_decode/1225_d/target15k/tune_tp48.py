@@ -63,7 +63,7 @@ def worker(rank, path):
 def compare():
     channels_to_test = (0, 32, 48, 64) if os.getenv("D_TUNE_TP48") == "wide" else (0, 2, 4, 8)
     if os.getenv('D_TUNE_TP48') == 'proto':
-        channels_to_test = (0, 'LL', 'LL128', 'Simple')
+        channels_to_test = (0, 'LL', 24, 'Simple')
     values = {n:[] for n in channels_to_test}
     with tempfile.TemporaryDirectory() as folder:
         for phase in (0, 1):
