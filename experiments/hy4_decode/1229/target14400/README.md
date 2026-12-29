@@ -245,3 +245,7 @@ peer12 与共享专家下投影组合。88、80 并发短测 mean TPOT 分别为
 ### k5_prefetch60 联合测试
 
 基于 rotary60 依次运行 build_index.py rotary60 index60、apply_prefetch.py index60 prefetch60、witness_mm.py prefetch60。索引旋转保留原 FP8 量化，四档行数通过逐字节验证。增加图捕获投影路径日志。
+
+### 紧凑路由预检
+
+运行 python3 build_peer18.py 编译候选版本。peer18 每个目的端以一个字节编码本地专家选择，逆向位置索引使用 int16。正式启用前通过 check_peer18.py 验证并运行 route18.py 回放。select_peer.py 从已通过检查且 30 行有收益的方案中切换传输实现。

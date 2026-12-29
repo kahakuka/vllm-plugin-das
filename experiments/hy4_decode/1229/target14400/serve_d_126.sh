@@ -465,6 +465,17 @@ if [[ "$D_OVERLAY" == prefetch60 && ! -e logs/check_peer17.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == pipe60 && ! -e logs/check_peer18.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer18.py >logs/check_peer18.log 2>&1 || echo "Exclude peer18"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer18.log; then
+      timeout -k 15 195 python3 -u route18.py >logs/route18.log 2>&1 || echo "Exclude replay"
+    fi
+  )
+  python3 lease.py check
+fi
 if [[ "$D_OVERLAY" == aux60 && ! -e logs/check_index3.log ]]; then
   PYTHONPATH="$PWD/aux60" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
     timeout -k 10 140 python3 -u check_index.py >logs/check_index3.log 2>&1 || echo "Exclude incomplete index test"
