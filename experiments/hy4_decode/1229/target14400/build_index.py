@@ -5,7 +5,7 @@ import sys
 
 src,dst=sys.argv[1:]
 assert src=='rotary60' and Path(dst).name==dst
-lines=Path('logs/check_index.log').read_text().splitlines()
+lines=Path('logs/check_index2.log').read_text().splitlines()
 assert 'complete index rotation' in lines
 best={}
 for line in lines:

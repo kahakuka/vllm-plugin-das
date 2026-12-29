@@ -16,10 +16,10 @@ def _index(Q,K,W,P,C,Y,Z,T,PS:tl.constexpr,PT:tl.constexpr,WS:tl.constexpr,
     c=tl.load(cs)
     s=tl.load(cs+32)
     if b==32//G:
-        idx=row*128+pair
-        u,v=tl.split(tl.reshape(tl.load(K+idx+64).to(c.dtype),(32,2)))
-        tl.store(Z+idx,tl.load(K+idx))
-        tl.store(Z+idx+64,tl.interleave(u*c-v*s,v*c+u*s))
+        key_idx=row*128+pair
+        u,v=tl.split(tl.reshape(tl.load(K+key_idx+64).to(c.dtype),(32,2)))
+        tl.store(Z+key_idx,tl.load(K+key_idx))
+        tl.store(Z+key_idx+64,tl.interleave(u*c-v*s,v*c+u*s))
     else:
         h=b*G+tl.arange(0,G)
         idx=(row*32+h)[:,None]*128+pair[None,:]

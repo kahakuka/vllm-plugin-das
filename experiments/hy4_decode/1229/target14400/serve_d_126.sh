@@ -433,6 +433,8 @@ if [[ "$D_OVERLAY" == full60 && ! -e logs/ihc_prefetch30.log ]]; then
       HIP_VISIBLE_DEVICES=${#pids[@]} timeout -k 10 120 python3 -u tune_ihc_prefetch.py "$m" >"logs/ihc_prefetch$m.log" 2>&1 &
       pids+=("$!")
     done
+    PYTHONPATH="$PWD/rotary60" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=3 timeout -k 10 140 python3 -u check_index.py >logs/check_index2.log 2>&1 &
+    pids+=("$!")
     for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete iHC prefetch"; done
   )
   python3 lease.py check
@@ -442,7 +444,7 @@ if [[ "$D_OVERLAY" == rotary60 && ! -e logs/check_index.log ]]; then
     timeout -k 10 140 python3 -u check_index.py >logs/check_index.log 2>&1 || echo "Exclude incomplete index rotation"
   python3 lease.py check
 fi
-if [[ "$D_OVERLAY" == full60 && ! -e logs/check_peer17.log ]]; then
+if [[ "$D_OVERLAY" == pipe60 && ! -e logs/check_peer17.log ]]; then
   (
     export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
     timeout -k 15 195 python3 -u check_peer17.py >logs/check_peer17.log 2>&1 || echo "Exclude peer17"
