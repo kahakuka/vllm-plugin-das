@@ -37,6 +37,8 @@ export VLLM_USE_BREAKABLE_CUDAGRAPH=1
 D_COMPILATION_CONFIG=${D_COMPILATION_CONFIG:-'{"mode":0,"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[1,2,4,6,12,18,24,30,36,42,48,54,60,66]}'}
 export PYTHONPATH="$PWD/${D_OVERLAY:-overlay}"
 if [[ "$D_OVERLAY" == wide72 ]]; then bash preflight72.sh; fi
+if [[ "$D_OVERLAY" == hipc72 ]]; then bash probes72.sh; fi
+if [[ "$D_OVERLAY" == mid72 ]]; then bash preflight_mid.sh; fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')

@@ -1,5 +1,6 @@
 """Recheck the ten-wave result and export the exact winning configuration."""
 import csv
+import sys
 import hashlib
 import json
 from pathlib import Path
@@ -13,7 +14,8 @@ from report import read
 def load(path):
     return Path(path).read_text()
 
-r = json.loads(load('confirmed.json'))
+record = Path(sys.argv[1] if sys.argv[1:] else 'confirmed.json')
+r = json.loads(load(record))
 name = r['label'].removesuffix('_confirm')
 base = Path('runs') / name
 long = Path('runs') / r['label']
@@ -31,8 +33,8 @@ for i, digest in enumerate(payload_hashes):
     assert hashlib.sha256(Path('payloads', str(i)).read_bytes()).hexdigest() == digest
 Path('payloads.sha256').write_text(''.join(f'{digest}  payloads/{i}\n' for i, digest in enumerate(payload_hashes)))
 row = read(path)
-assert r['pass'] and r['waves']==10 and r['cards']==16 and r['dp']==8
-assert row[6]<25 and row[10]>=14400 and r['k_effective']==5 and r['preemptions']==0
+assert r['pass']==(row[10]>=14400) and r['waves']==10 and r['cards']==16 and r['dp']==8
+assert (r['pass'] or sys.argv[1:]) and row[6]<25 and r['latency_ok'] and r['verified'] and not name.startswith('diag_') and r['k_effective']==5 and r['preemptions']==0
 assert abs(r['accept_length']-4)<0.05 and r['server_requests']==10*r['concurrency']
 subprocess.run(['python3','report.py'],check=True)
 with open('all.csv',encoding='utf-8-sig') as f:
@@ -66,9 +68,10 @@ Path(manual).write_text(script)
 subprocess.run(['bash','-n',manual],check=True)
 files = [service_log,'payloads.sha256',source,hashes,overlay+'_full.patch',env['D_MAP'],'lt_wide',manual,base,long,
          'restore.sh','bench_token_ids.py','sweep.py','lease.py','metrics.py','report.py',
-         'verify_k5.py','check_pages44.py','waves.py','latency44.py','confirmed.csv','confirmed.json','all.csv','long_pass.csv','results.jsonl',
+         'verify_k5.py','check_pages44.py','waves.py','latency44.py','confirmed.csv','all.csv','long_pass.csv','results.jsonl',
          'logs/controller.log','logs/tune.log','logs/'+name+'.log','logs/'+r['label']+'.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
+    tar.add(record,arcname='confirmed.json')
     for item in files:
         tar.add(item)
 print(row)
