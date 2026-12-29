@@ -1,0 +1,344 @@
+{
+  "phase": "bench",
+  "completed": 96,
+  "failed": 0,
+  "duration_s": 76.22113453299971,
+  "concurrency": 32,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 1.259493191595529,
+  "total_tps": 155156.96627265323,
+  "mean_ttft_ms": 866.6535687801419,
+  "mean_tpot_ms": 22.734726097193864,
+  "p95_tpot_ms": 23.095948103990533,
+  "output_tps": 1357.7336605399803,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": false,
+  "label": "k5_c80",
+  "tier": "32x3",
+  "tpm": 5091.501227024926,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 96.0,
+  "server_tpot_ms": 22.96742874145852,
+  "verified": true,
+  "latency_ok": true,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 32x3 96 22.73473 23.09595 5091.50123 122048.00000 63.00000
+runs/k5_c80/c32x3 mean TPOT 22.734726097193864 output TPM/card 5091.501227024926
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 32         891.06      22.58524      22.64495
+ 33- 64         934.09      22.82922      23.11316
+ 65- 96         774.82      22.78972      22.96816
+runs/k5_c80/c32x3 n 96 stream chunks/request 269.92
+  client mean TPOT 22.73473 ms, generation 24485.3 ms, server decode 24735.9 ms
+  server interval 91.615 ms, % above each ms threshold {100: 0.247, 150: 0.247, 200: 0.204}
+  client TTFT 866.7 ms, server queue 0.1 ms, prefill 338.7 ms
+{
+  "phase": "bench",
+  "completed": 120,
+  "failed": 0,
+  "duration_s": 79.61017343000276,
+  "concurrency": 40,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 1.5073450393310597,
+  "total_tps": 185689.83539519325,
+  "mean_ttft_ms": 875.6417245589546,
+  "mean_tpot_ms": 23.76977597549509,
+  "p95_tpot_ms": 24.110886019489406,
+  "output_tps": 1624.9179523988823,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": false,
+  "label": "k5_c80",
+  "tier": "40x3",
+  "tpm": 6093.442321495809,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 120.0,
+  "server_tpot_ms": 24.018477268972838,
+  "verified": true,
+  "latency_ok": true,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 40x3 120 23.76978 24.11089 6093.44232 122048.00000 63.00000
+runs/k5_c80/c40x3 mean TPOT 23.76977597549509 output TPM/card 6093.442321495809
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 40        1048.97      23.59105      23.79480
+ 41- 80         803.42      23.83479      24.08532
+ 81-120         774.53      23.88349      24.16670
+runs/k5_c80/c40x3 n 120 stream chunks/request 269.78
+  client mean TPOT 23.76978 ms, generation 25600.0 ms, server decode 25867.9 ms
+  server interval 95.807 ms, % above each ms threshold {100: 0.519, 150: 0.34, 200: 0.225}
+  client TTFT 875.6 ms, server queue 0.1 ms, prefill 352.4 ms
+{
+  "phase": "bench",
+  "completed": 144,
+  "failed": 0,
+  "duration_s": 80.98763908300316,
+  "concurrency": 48,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 1.7780491150312001,
+  "total_tps": 219037.87048069353,
+  "mean_ttft_ms": 874.9771812578425,
+  "mean_tpot_ms": 24.178055903686744,
+  "p95_tpot_ms": 24.47625322283843,
+  "output_tps": 1916.7369460036336,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": false,
+  "label": "k5_c80",
+  "tier": "48x3",
+  "tpm": 7187.763547513626,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 144.0,
+  "server_tpot_ms": 24.408681094083068,
+  "verified": true,
+  "latency_ok": true,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 48x3 144 24.17806 24.47625 7187.76355 122048.00000 63.00000
+runs/k5_c80/c48x3 mean TPOT 24.178055903686744 output TPM/card 7187.763547513626
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 48        1051.90      24.07620      24.37967
+ 49- 96         900.57      24.29145      24.61319
+ 97-144         672.47      24.16652      24.35468
+runs/k5_c80/c48x3 n 144 stream chunks/request 269.54
+  client mean TPOT 24.17806 ms, generation 26039.8 ms, server decode 26288.1 ms
+  server interval 97.364 ms, % above each ms threshold {100: 0.412, 150: 0.198, 200: 0.126}
+  client TTFT 875.0 ms, server queue 0.1 ms, prefill 335.1 ms
+{
+  "phase": "bench",
+  "completed": 168,
+  "failed": 0,
+  "duration_s": 84.78617231200042,
+  "concurrency": 56,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 1.9814551762259671,
+  "total_tps": 244095.4631592769,
+  "mean_ttft_ms": 953.1638093458674,
+  "mean_tpot_ms": 25.278781969386486,
+  "p95_tpot_ms": 25.579599157851725,
+  "output_tps": 2136.0086799715928,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": false,
+  "label": "k5_c80",
+  "tier": "56x3",
+  "tpm": 8010.032549893473,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 168.0,
+  "server_tpot_ms": 25.529741728910828,
+  "verified": true,
+  "latency_ok": false,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 56x3 168 25.27878 25.57960 8010.03255 116105.14286 6005.85714
+runs/k5_c80/c56x3 mean TPOT 25.278781969386486 output TPM/card 8010.032549893473
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 56        1177.67      25.18920      25.55366
+ 57-112         987.48      25.36947      25.72234
+113-168         694.35      25.27768      25.47962
+runs/k5_c80/c56x3 n 168 stream chunks/request 269.25
+  client mean TPOT 25.27878 ms, generation 27225.2 ms, server decode 27495.5 ms
+  server interval 101.835 ms, % above each ms threshold {100: 98.94, 150: 0.185, 200: 0.112}
+  client TTFT 953.2 ms, server queue 0.1 ms, prefill 360.0 ms
+{
+  "phase": "bench",
+  "completed": 192,
+  "failed": 0,
+  "duration_s": 89.73470424499828,
+  "concurrency": 64,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 2.1396404168870027,
+  "total_tps": 263582.3029563098,
+  "mean_ttft_ms": 1244.1226255994025,
+  "mean_tpot_ms": 26.53517844303759,
+  "p95_tpot_ms": 26.953413738158858,
+  "output_tps": 2306.532369404189,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": false,
+  "label": "k5_c80",
+  "tier": "64x3",
+  "tpm": 8649.49638526571,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 192.0,
+  "server_tpot_ms": 26.804591663794493,
+  "verified": true,
+  "latency_ok": false,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 64x3 192 26.53518 26.95341 8649.49639 116474.66667 5636.33333
+runs/k5_c80/c64x3 mean TPOT 26.53517844303759 output TPM/card 8649.49638526571
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 64        1523.48      26.39257      26.90924
+ 65-128        1297.38      26.62436      27.28510
+129-192         911.51      26.58860      26.95891
+runs/k5_c80/c64x3 n 192 stream chunks/request 269.14
+  client mean TPOT 26.53518 ms, generation 28578.4 ms, server decode 28868.5 ms
+  server interval 106.921 ms, % above each ms threshold {100: 99.888, 150: 0.376, 200: 0.34}
+  client TTFT 1244.1 ms, server queue 0.0 ms, prefill 543.2 ms
+{
+  "phase": "bench",
+  "completed": 216,
+  "failed": 0,
+  "duration_s": 91.94121219900262,
+  "concurrency": 72,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 2.349327302020749,
+  "total_tps": 289413.6303359361,
+  "mean_ttft_ms": 1240.4664135046914,
+  "mean_tpot_ms": 27.265954674146233,
+  "p95_tpot_ms": 27.555376106788625,
+  "output_tps": 2532.5748315783676,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": false,
+  "label": "k5_c80",
+  "tier": "72x3",
+  "tpm": 9497.155618418878,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 216.0,
+  "server_tpot_ms": 27.56383017920979,
+  "verified": true,
+  "latency_ok": false,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 72x3 216 27.26595 27.55538 9497.15562 121020.14815 1090.85185
+runs/k5_c80/c72x3 mean TPOT 27.265954674146233 output TPM/card 9497.155618418878
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 72        1302.08      27.23145      27.55213
+ 73-144        1194.36      27.32973      27.56393
+145-216        1224.96      27.23668      27.44401
+runs/k5_c80/c72x3 n 216 stream chunks/request 269.44
+  client mean TPOT 27.26595 ms, generation 29365.4 ms, server decode 29686.2 ms
+  server interval 109.949 ms, % above each ms threshold {100: 99.851, 150: 0.245, 200: 0.192}
+  client TTFT 1240.5 ms, server queue 0.1 ms, prefill 511.9 ms
+{
+  "phase": "bench",
+  "completed": 240,
+  "failed": 0,
+  "duration_s": 97.204383409,
+  "concurrency": 80,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 2.4690244573659705,
+  "total_tps": 304159.12290291395,
+  "mean_ttft_ms": 1588.271948436947,
+  "mean_tpot_ms": 28.57112554078943,
+  "p95_tpot_ms": 29.24858320427087,
+  "output_tps": 2661.608365040516,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": false,
+  "label": "k5_c80",
+  "tier": "80x3",
+  "tpm": 9981.031368901935,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 240.0,
+  "server_tpot_ms": 28.88443089660783,
+  "verified": true,
+  "latency_ok": false,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 80x3 240 28.57113 29.24858 9981.03137 117448.26667 4662.73333
+runs/k5_c80/c80x3 mean TPOT 28.57112554078943 output TPM/card 9981.031368901935
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 80        1726.51      28.60020      29.26896
+ 81-160        1362.19      28.64292      28.84798
+161-240        1676.12      28.47025      28.97049
+runs/k5_c80/c80x3 n 240 stream chunks/request 269.56
+  client mean TPOT 28.57113 ms, generation 30771.1 ms, server decode 31108.5 ms
+  server interval 115.217 ms, % above each ms threshold {100: 100.0, 150: 0.431, 200: 0.415}
+  client TTFT 1588.3 ms, server queue 0.1 ms, prefill 733.2 ms
+{
+  "phase": "bench",
+  "completed": 180,
+  "failed": 0,
+  "duration_s": 88.76995650799654,
+  "concurrency": 60,
+  "prompt_tokens": 122112,
+  "output_tokens": 1078,
+  "dp_affinity": true,
+  "rps": 2.027713058345199,
+  "total_tps": 249793.9716575451,
+  "mean_ttft_ms": 1048.7016777008346,
+  "mean_tpot_ms": 26.444697396248976,
+  "p95_tpot_ms": 26.741002705656733,
+  "output_tps": 2185.8746768961246,
+  "waves": 3,
+  "dp": 8,
+  "fixed_slots": true,
+  "label": "k5_c80",
+  "tier": "slot60x3",
+  "tpm": 8197.030038360466,
+  "cards": 16,
+  "accept_length": 3.988929889298893,
+  "acceptance": 0.5977859778597786,
+  "k_effective": 5.0,
+  "preemptions": 0.0,
+  "server_requests": 180.0,
+  "server_tpot_ms": 26.702417069575535,
+  "verified": true,
+  "latency_ok": false,
+  "pass": false
+}
+label tier n mean_ms p95_ms card_tpm local_hits/request connector_hits/request
+k5_c80 slot60x3 180 26.44470 26.74100 8197.03004 116376.88889 5734.11111
+runs/k5_c80/cslot60x3 mean TPOT 26.444697396248976 output TPM/card 8197.030038360466
+requests  mean TTFT ms  mean TPOT ms   P95 TPOT ms
+  1- 60        1060.55      26.38455      26.57573
+ 61-120        1089.53      26.40930      26.70655
+121-180         996.03      26.54024      26.82306
+runs/k5_c80/cslot60x3 n 180 stream chunks/request 269.73
+  client mean TPOT 26.44470 ms, generation 28480.9 ms, server decode 28758.5 ms
+  server interval 106.513 ms, % above each ms threshold {100: 99.718, 150: 0.292, 200: 0.241}
+  client TTFT 1048.7 ms, server queue 0.1 ms, prefill 415.6 ms
