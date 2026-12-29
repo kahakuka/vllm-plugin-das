@@ -75,8 +75,10 @@ if Path(overlay,'hcu_vllm_das/pair_rms.py').exists():
     files += ['libpair_rms.so','pair_rms.hip','build_pair.sh','logs/check_pair.log','logs/check_draft.log']
 if Path(overlay,'hcu_vllm_das/peer6.py').exists():
     transport=Path(overlay,'hcu_vllm_das/peer6.py').read_text()
-    num,=(n for n in ('6','9','10','11','12','14','16','17','18') if f'libpeer{n}.so' in transport)
-    route='route_test' if num=='6' else 'route'+num
+    num,=(n for n in ('6','9','10','11','12','14','16','17','18','19') if f'libpeer{n}.so' in transport)
+    if num=='19':
+        files += ['build_notify.py','verify_mailbox.py','build_peer19.py','route19.py','check_peer19.py']
+    route='route19_shared' if num=='19' else 'route_test' if num=='6' else 'route'+num
     files += [f'libpeer{num}.so',f'peer{num}.hip',f'peer{num}.py',f'logs/check_peer{num}.log',f'logs/{route}.log']
 if Path(overlay,'hcu_vllm_das/strided_rotary.py').exists():
     files += ['logs/retry_rotary.log','check_rotary.py','build_strided.py','strided_rotary.py']

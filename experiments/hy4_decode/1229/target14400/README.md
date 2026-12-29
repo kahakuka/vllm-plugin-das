@@ -294,3 +294,6 @@ banks60 和 banks66 的 KV 空间约 10.4 GiB，不满足启动要求 11.66 GiB�
 
 ### 1230 复核 72 行图与 TP2 归约
 focus72 的联合与输出投影各 160 次保留图对照通过，首次 16 并发预热触发 HSA 异常，未产生有效跑分。首批内核信息包含 sync_all，尚不能判断根因。scatter_checks.tar.gz 收录故障摘要及预检记录。trace72 生成后执行 python3 verify_mailbox.py trace72，在捕获结束后同步并核查 16 个秩的计数。python3 build_scatter.py 生成独立的 TP2 归约候选，仅用于逐元素对照和计时。
+
+### 1230 提前通知与共享专家回放
+exchange60 的 TP2 量化在服务端验证了 48、54、60 行，完整图捕获阶段出现 GPU 异常，未进入性能统计。notify_checks.tar.gz 收录故障摘要、共享专家回放和 40 组 TP2 归约逐元素验证。修正投影环境后，154 层回放中 peer19 相对 peer16 从 20.4024 / 21.8013 ms 降至 19.6290 / 20.8966 ms。python3 build_notify.py focus60 notify60 或对应 66 行版本生成服务覆层，在预热每种图前同步各秩。以上回放均不计入长测。

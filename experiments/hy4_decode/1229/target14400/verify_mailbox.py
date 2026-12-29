@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 root=Path(sys.argv[1])
-assert root.name in ('trace72','joined72')
+assert root.name in ('trace72','joined72','notify60','notify66')
 def replace(rel,old,new):
     path=root/rel
     text=path.read_text()
