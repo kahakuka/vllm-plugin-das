@@ -931,6 +931,25 @@ if [[ "$D_OVERLAY" == jointmm72 && ! -e logs/route22.log ]]; then
   ) || echo "Exclude incomplete reduce replay"
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == jointmm72 && ! -e logs/align72.log ]]; then
+  (
+    export PYTHONPATH="$PWD/vocab72" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    HIP_VISIBLE_DEVICES=0 timeout -k 12 150 python3 -u tune_align72.py >logs/align72.log 2>&1 || echo "Exclude incomplete alignment test"
+  )
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == ahead72 && ! -e logs/route25.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    for v in 25 26 27; do
+      timeout -k 15 195 python3 -u "check_peer$v.py" >"logs/check_peer$v.log" 2>&1 || echo "Exclude peer$v"
+      python3 lease.py check || exit 1
+      grep -q '^verified EP16' "logs/check_peer$v.log" || exit 1
+    done
+    PYTHONPATH="$PWD/pipe60" timeout -k 15 265 python3 -u route25.py >logs/route25.log 2>&1
+  ) || echo "Exclude incomplete wave dispatch replay"
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
