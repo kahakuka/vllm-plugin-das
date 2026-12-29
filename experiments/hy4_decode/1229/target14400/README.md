@@ -241,3 +241,7 @@ peer12 与共享专家下投影组合。88、80 并发短测 mean TPOT 分别为
 ### k5_full60 投影对照长测
 
 80 并发三波 mean TPOT 25.5386 ms 超过门槛。72 并发十波 720/720，24.674768 ms，单卡 10590.54 TPM，低于现有最优。
+
+### k5_prefetch60 联合测试
+
+基于 rotary60 依次运行 build_index.py rotary60 index60、apply_prefetch.py index60 prefetch60、witness_mm.py prefetch60。索引旋转保留原 FP8 量化，四档行数通过逐字节验证。增加图捕获投影路径日志。
