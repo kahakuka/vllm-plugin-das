@@ -12,8 +12,12 @@ def tensors(m,n,k):
             torch.rand(m,1,device='cuda')*.02,torch.rand(n,1,device='cuda')*.02)
 def run(pairs):
     return tuple(try_scaled_mm(*x) for x in pairs)
+import sys
+focus=int(sys.argv[1]) if len(sys.argv)>1 else None
+assert focus in (None,60,66)
+sizes=(focus,focus) if focus else (66,60,54,66,60,54)
 banks=[]
-for m in (66,60,54,66,60,54):
+for m in sizes:
     check()
     pairs=[tensors(m,10816,6144),tensors(m,6144,8192)]
     assert all(x is not None for x in run(pairs))
@@ -39,5 +43,5 @@ for j in range(5):
         for i,(g,outputs) in enumerate(graphs):
             g.replay()
             assert all(x.equal(y) for x,y in zip(outputs,ref)),(i,j)
-assert len(_graph_counts)==6 and all(k[1]==1 and v==160 for k,v in _graph_counts.items())
-print('verified 480 retained graph segments',_graph_counts)
+assert len(_graph_counts)==len(sizes) and all(k[1]==1 and v==160 for k,v in _graph_counts.items())
+print('verified',len(banks)*80,'retained graph segments',_graph_counts)

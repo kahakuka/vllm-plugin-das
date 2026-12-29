@@ -93,6 +93,10 @@ if overlay=='return66':
     files += ['logs/check_reserve66.log']
 if 'max_capture_handles=640;' in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_cpp.cpp').read_text():
     files += ['build_banks.py','check_banks.py','logs/check_banks.log']
+if 'max_capture_handles=176;' in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_cpp.cpp').read_text():
+    files += ['build_banks.py','build_focus.py','check_banks.py','logs/check_banks.log',f'logs/check_focus{overlay[-2:]}.log']
+if Path(overlay,'hcu_vllm_das/tp_quant.py').exists():
+    files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/probe_tp_quant.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     tar.add(record,arcname='confirmed.json')
     for item in files:
