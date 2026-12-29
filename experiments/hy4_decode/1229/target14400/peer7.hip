@@ -123,6 +123,7 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
             for(int j=0;j<12;j++) q[slot*V+64*j+i]=me->payload[r][64*j+i];
         }
     }
+    return;
 }
 __global__ void combine(Peers peers,const Vec* y,const Route* pos){
     int r=blockIdx.x,i=threadIdx.x;

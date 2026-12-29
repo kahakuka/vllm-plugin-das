@@ -15,6 +15,7 @@ receive=receive[:receive.index('    __syncthreads();')]+'''    #pragma unroll
             for(int j=0;j<12;j++) q[slot*V+64*j+i]=me->payload[r][64*j+i];
         }
     }
+    return;
 }
 '''
 s=s[:a]+receive+s[b:c].replace('j<6','j<12').replace('128*j','64*j')+s[c:].replace('R*T,128','R*T,64')
