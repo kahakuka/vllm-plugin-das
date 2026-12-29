@@ -13,7 +13,7 @@ import time
 from lease import check
 
 
-def worker(rank, folder):
+def worker(rank, folder, split):
     import torch
     import torch.distributed as dist
     import deep_ep
@@ -39,8 +39,11 @@ def worker(rank, folder):
 
             def send():
                 pair,counts,handle,_,hook = buf.low_latency_dispatch(
-                    x,ids,weights,48,256,quant_type=1,quant_group_size=0,return_recv_hook=True)
-                hook()
+                    x,ids,weights,48,256,quant_type=1,quant_group_size=0,return_recv_hook=split)
+                if split:
+                    hook()
+                else:
+                    assert hook is None
                 out,_,hook = buf.low_latency_combine(y,ids,weights,handle,return_recv_hook=True)
                 hook()
                 return pair,counts,out
@@ -91,7 +94,7 @@ def worker(rank, folder):
     (folder/str(rank)).write_text(json.dumps(results))
 
 
-def run(mode):
+def run(mode, split=True):
     check()
     with tempfile.TemporaryDirectory(dir="logs") as name:
         path = Path(name).resolve()
@@ -100,7 +103,7 @@ def run(mode):
         workers = []
         try:
             for r in range(16):
-                workers.append(subprocess.Popen([sys.executable,__file__,str(r),str(path)],env=env))
+                workers.append(subprocess.Popen([sys.executable,__file__,str(r),str(path),str(int(split))],env=env))
             end = time.monotonic()+140
             while any(p.poll() is None for p in workers):
                 check()
@@ -117,14 +120,17 @@ def run(mode):
             for p in workers:
                 p.wait()
         values = [json.loads((path/str(r)).read_text()) for r in range(16)]
-        print('mode',mode,'median us',[median(item[i][1] for item in values) for i in (0,1)])
+        print('mode',mode,'split',split,'median us',[median(item[i][1] for item in values) for i in (0,1)])
         return [[a[0] for a in item] for item in values]
 
 
 if __name__ == '__main__':
     if len(sys.argv)>1:
-        worker(int(sys.argv[1]), Path(sys.argv[2]))
+        worker(int(sys.argv[1]), Path(sys.argv[2]), bool(int(sys.argv[3])))
     else:
         ref = run(0)
         assert run(1)==ref, 'layered differs from default'
         print('verified 16 ranks uniform and skewed')
+        for mode in (0, 1):
+            assert run(mode, False)==ref, 'single dispatch differs from default'
+            print('verified single dispatch', mode)
