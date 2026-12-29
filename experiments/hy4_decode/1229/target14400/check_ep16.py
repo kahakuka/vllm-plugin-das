@@ -42,6 +42,8 @@ def main(rank,folder):
     peer=PeerGroup(group)
     stream=torch.cuda.Stream()
     with torch.cuda.stream(stream):
+        from check_wire_modes import probe
+        probe(buf,cap,rank)
         results=[]
         source=torch.randn(16,6144,device='cuda',dtype=torch.bfloat16)
         temp=torch.empty((16,16*cap,6144),device='cuda',dtype=torch.bfloat16)
@@ -103,6 +105,7 @@ def main(rank,folder):
                 if j==4:ids[:,0].fill_(-1)
                 for g,_ in graphs:g.replay()
                 d=compare(graphs[0][1],graphs[1][1])
+                if rank==0 and any(d):print('step',j,'diff',d,flush=True)
                 diff=[i+j for i,j in zip(diff,d)]
             results.append((diff,times))
             if rank==0:print('replay',bias,diff,times,flush=True)

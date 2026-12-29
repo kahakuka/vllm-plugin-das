@@ -87,9 +87,9 @@ __global__ void dispatch(Peers peers,int rank,const Vec* x,const long* ids){
     __shared__ float factor;
     peak=Reduce(shared).Reduce(peak,hipcub::Max{});
     if(!i){
-        peak=fmaxf(peak,1.e-10f);
+        peak=fmaxf(peak,1.e-6f);
         factor=127.f/peak;
-        scale=1.f/factor;
+        scale=peak*(1.f/127.f);
         peers.p[rank]->local_scale[r]=scale;
     }
     __syncthreads();

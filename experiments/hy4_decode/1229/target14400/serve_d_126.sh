@@ -82,6 +82,14 @@ if [[ "$D_OVERLAY" == pair54 && ! -e logs/narrow_v2.log ]]; then
   python3 lease.py check
 fi
 if [[ "$D_OVERLAY" == pair54 && ! -e logs/kq48.log ]]; then bash preflight_kq.sh; fi
+if [[ "$D_OVERLAY" == forward54 && ! -e logs/check_ep16_v3.log ]]; then
+  VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+    timeout -k 15 195 python3 -u check_ep16.py >logs/check_ep16_v3.log 2>&1 || echo "Exclude v3"
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == forward54 && ! -e logs/tune60.log ]]; then
+  bash preflight_high.sh
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
