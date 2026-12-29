@@ -332,6 +332,17 @@ if [[ "$D_OVERLAY" == qwide60 && ! -e logs/check_peer15.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == pipe60 && ! -e logs/check_peer16.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer16.py >logs/check_peer16.log 2>&1 || echo "Exclude peer16"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer16.log; then
+      timeout -k 15 195 python3 -u route16.py >logs/route16.log 2>&1 || echo "Exclude replay"
+    fi
+  )
+  python3 lease.py check
+fi
 if [[ "$D_OVERLAY" == qp66 && -d logs/detail66 && ! -e logs/live60.log ]]; then
   (
     export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
@@ -402,6 +413,23 @@ fi
 if [[ "$D_OVERLAY" == qwide66 && ! -e logs/retry_rotary.log ]]; then
   PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
     timeout -k 10 135 python3 -u check_rotary.py >logs/retry_rotary.log 2>&1 || echo "Exclude incomplete M-RoPE test"
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == full60 && ! -e logs/route_aux.log ]]; then
+  PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+    timeout -k 15 220 python3 -u route_aux.py >logs/route_aux.log 2>&1 || echo "Exclude incomplete shared-expert overlap"
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == full60 && ! -e logs/ihc_prefetch30.log ]]; then
+  (
+    export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    pids=()
+    for m in 27 30 33; do
+      HIP_VISIBLE_DEVICES=${#pids[@]} timeout -k 10 120 python3 -u tune_ihc_prefetch.py "$m" >"logs/ihc_prefetch$m.log" 2>&1 &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete iHC prefetch"; done
+  )
   python3 lease.py check
 fi
 profile_args=()
