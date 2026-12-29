@@ -2008,7 +2008,7 @@
 +    return q,k,data,s
 --- /dev/null
 +++ b/hcu_vllm_das/peer6.py
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,103 @@
 +"""Isolated 16-rank IPC transport. One ordered dispatch and combine per step."""
 +import ctypes as C
 +from pathlib import Path
@@ -2053,6 +2053,20 @@
 +                checked(lib.open_peer(C.byref(other),C.create_string_buffer(h)))
 +                self.peers[i]=other
 +        dist.barrier(group)
++
++        PeerGroup.current = self
++
++    def check_join(self):
++        from vllm.logger import init_logger
++        header=(C.c_uint*17)()
++        copy=self.lib.hipMemcpy
++        copy.argtypes=[P,P,C.c_size_t,I]
++        checked(copy(header,self.peers[self.rank],C.sizeof(header),2))
++        counters=[None]*16
++        dist.all_gather_object(counters,list(header),self.group)
++        if len({v for row in counters for v in row})!=1 or header[-1]%2:
++            raise RuntimeError(f"EP16 capture generation mismatch {counters}")
++        init_logger("vllm.hy4.ep").info_once(f"HY4 EP16 capture synchronized {header[-1]}")
 +
 +    def close(self):
 +        torch.cuda.synchronize()
@@ -3139,7 +3153,7 @@
              self.new_block_ids.extend(b.block_id for b in allocated_blocks)
 --- a/vllm/v1/worker/gpu_worker.py
 +++ b/vllm/v1/worker/gpu_worker.py
-@@ -981,12 +981,27 @@
+@@ -981,6 +981,13 @@
          # cuda graph capture.
          kernel_warmup(self)
  
@@ -3153,10 +3167,10 @@
          if self.use_v2_model_runner:  # noqa: SIM102
              if self.vllm_config.kernel_config.enable_jit_warmup:
                  # A workspace resize after capture frees what the graphs point at.
-                 warmup_kernels(
+@@ -988,10 +995,24 @@
                      self.model_runner, self.execute_model, self.sample_tokens
                  )
-+
+ 
 +        if self.use_v2_model_runner and self.vllm_config.parallel_config.enable_expert_parallel:
 +            from hcu_vllm_das.peer6 import PeerGroup
 +
@@ -3164,6 +3178,17 @@
 +            get_ep_group().barrier()
 +            PeerGroup.active = True
 +            logger.info_once("HY4 EP IPC active after warmup")
- 
++
          cuda_graph_memory_bytes = 0
          if not self.model_config.enforce_eager:
+             with self._get_cudagraph_capture_context():
+                 cuda_graph_memory_bytes = self.model_runner.capture_model()
++
++                if (self.use_v2_model_runner and self.vllm_config.parallel_config.enable_expert_parallel
++                        and hasattr(PeerGroup, "current")):
++                    torch.accelerator.synchronize()
++                    get_ep_group().barrier()
++                    PeerGroup.current.check_join()
+ 
+         # Compare actual vs estimated CUDA graph memory (if we did profiling)
+         if (

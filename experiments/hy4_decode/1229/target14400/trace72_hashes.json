@@ -33,7 +33,7 @@
   "hcu_vllm_das/mqa_edges.py": "946d1af78e518d8b953c87e3a4cba052f3cd711e4d923104ebb77468f08926cd",
   "hcu_vllm_das/mqa_group.py": "9791223cd5812e0d9dd687573ee955322b291477f847347cdb06eb3c891e878a",
   "hcu_vllm_das/pair_rms.py": "ef36062818d409e58479df80e6c402658ab482332498ab70c79613a609401564",
-  "hcu_vllm_das/peer6.py": "df5221be05f28933fc01295d7b8ddaf7043fa497f51e35fa61f7d279162915a4",
+  "hcu_vllm_das/peer6.py": "9b53608f83873d61d99dbce45fcbfbe32b3019ffee63a2ae799bd80537d5a318",
   "hcu_vllm_das/quantization/ct_w4a8.py": "26621f234f7604099c1e567978804bfa9df08ecf00f710948b73630f885772d3",
   "hcu_vllm_das/ragged.py": "b0000164f0ab9f819cca9457a5340ed6f9e96111b091a7293871e3047452cfb6",
   "hcu_vllm_das/split_mla.py": "bfd192088de54ca0b329fe9a33e23ea51993927c9295c3e1ddccad3777cc6265",
@@ -59,5 +59,5 @@
   "vllm/v1/core/block_pool.py": "f7876f72dde7c2d5612438fc0790fb908d828f2d7bc6698ffd3da1f521776042",
   "vllm/v1/core/sched/scheduler.py": "502600a5ef808ec062c2f55831ce9b08fac9b205656e6ad9a00c71d6c1da99b1",
   "vllm/v1/core/single_type_kv_cache_manager.py": "ebdd58964bbcec27f787d1c10814543ba2d54ea230ce258a0686fb67a4797f72",
-  "vllm/v1/worker/gpu_worker.py": "28ef32dafc3d0e6b56c804f1c3dc5eb51b5860dee1c00e565a013e6d1663aa09"
+  "vllm/v1/worker/gpu_worker.py": "e0da225753ba71c520dad15c61e9958771f6cff2fdde0739c62121988534b388"
 }
