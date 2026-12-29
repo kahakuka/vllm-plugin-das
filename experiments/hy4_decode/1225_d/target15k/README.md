@@ -52,3 +52,7 @@ k5_small5.csv 保存三波实测，k5_small5.txt 为逐档复算结果，k5_smal
 ### 稀疏注意力微测
 
 在 k5_tiles48 服务启动前独占空闲卡运行 tune_mla48.py，覆盖独立索引和部分重合索引。逐项核对输出、最大值与 logsumexp，再对有加速的组合检查越界、无效索引及有无 sink 两种状态。日志位于 logs/tune_mla48.log，结果不会自动替换服务内核。
+
+### 服务参数校验
+
+受控测试在服务就绪后读取当前进程的投机解码与 KV 传输参数，仅将这两个 JSON 保存为 active_config.json。DFly 开 5、合成命中长度 4.0、DecodeBenchConnector、kv_both 或 startup_fill 不符时停止该轮。手动启动的客户端行为保持不变。

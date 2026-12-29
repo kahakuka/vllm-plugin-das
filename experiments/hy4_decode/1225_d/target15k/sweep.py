@@ -30,6 +30,17 @@ async def run(label, tiers, *, manual=False):
         (root/'service.json').write_text(json.dumps(dict(dp=8,cards=16,manual=True)))
     else:
         (root/'service.json').write_bytes(Path('run_d.json').read_bytes())
+        pid = json.loads((root/'service.json').read_text())['pid']
+        argv = Path(f'/proc/{pid}/cmdline').read_bytes().decode().split('\0')
+        flags = {flag: json.loads(argv[argv.index(flag)+1])
+                 for flag in ('--speculative-config', '--kv-transfer-config')}
+        (root/'active_config.json').write_text(json.dumps(flags,indent=2)+'\n')
+        spec = flags['--speculative-config']
+        assert (spec['method'], spec['num_speculative_tokens'], spec['rejection_sample_method'],
+                spec['synthetic_acceptance_length']) == ('dfly', 5, 'synthetic', 4.)
+        kv = flags['--kv-transfer-config']
+        assert kv['kv_connector']=='DecodeBenchConnector' and kv['kv_role']=='kv_both'
+        assert kv['kv_connector_extra_config']['startup_fill'] is True
     cards=json.loads((root/'service.json').read_text()).get('cards',16)
     dp=json.loads((root/'service.json').read_text()).get('dp',cards)
     bench_token_ids.DP_RANKS=dp
