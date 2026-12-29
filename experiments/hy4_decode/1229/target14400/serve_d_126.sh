@@ -797,7 +797,7 @@ if [[ "$D_OVERLAY" == side72 ]]; then
   test -f libtp_quant.so
   test "$(grep -c '^exact ' logs/quant_wall.log)" -eq 40
 fi
-if [[ "$D_OVERLAY" == direct60 && ! -e logs/check_peer21.log ]]; then
+if [[ ( "$D_OVERLAY" == direct60 || "$D_OVERLAY" == gaps72 ) && ! -e logs/check_peer21.log ]]; then
   (
     export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
     timeout -k 15 195 python3 -u check_peer21.py >logs/check_peer21.log 2>&1 || echo "Exclude peer21"

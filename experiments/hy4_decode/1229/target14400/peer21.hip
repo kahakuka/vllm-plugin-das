@@ -144,7 +144,6 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
             for(int j=0;j<6;j++) dst[64*j+i]=packet[j];
             mask&=mask-1;
         }
-        return;
     }
 }
 __global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos){
@@ -162,7 +161,6 @@ __global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos){
             for(int j=0;j<6;j++) dst[128*j+i]=y[slot*V+128*j+i];
             mask&=mask-1;
         }
-        return;
     }
 }
 __global__ void reduce(Mail* me,const long* ids,const float* w,Vec* out){

@@ -31,6 +31,9 @@ edit('(*peers,y,pos);','(*peers,rank,y,pos);')
 for i in range(2):
     a=s.index('    int r=src*T+row;',0 if i==0 else s.index('void combine('))
     b=s.index('\n    }\n}',a)
+    assert s[a:b].endswith('    return;')
+    s=s[:b-len('\n    return;')]+s[b:]
+    b-=len('\n    return;')
     s=s[:a]+'\n'.join('    '+l if not l.startswith('#') else l for l in s[a:b].split('\n'))+s[b:]
 Path('peer21.hip').write_text(s)
 for name in ['peer20.py','check_peer20.py','route20.py']:
