@@ -108,6 +108,12 @@ if [[ ${D_TUNE_MM48:-0} == 1 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_mm48.py >logs/tune_mm48.log 2>&1 || echo "See logs/tune_mm48.log"
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == idx48 ]]; then
+  D_EP_LAYOUT=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_ep48.py >logs/layout_ep48.log 2>&1 || echo "See logs/layout_ep48.log"
+  python3 lease.py check
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_kpart48.py >logs/tune_kpart48.log 2>&1 || echo "See logs/tune_kpart48.log"
+  python3 lease.py check
+fi
 if [[ "$D_OVERLAY" == stack48 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_lt48.py >logs/check_lt48.log 2>&1 || echo "See logs/check_lt48.log"
   python3 lease.py check

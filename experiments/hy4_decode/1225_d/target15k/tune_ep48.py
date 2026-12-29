@@ -32,7 +32,19 @@ def worker(rank, folder, split, direct):
         source = torch.randn((16,6144),device="cuda",dtype=torch.bfloat16)
         output = torch.empty((16,768,6144),device="cuda",dtype=torch.bfloat16)
         fill[(16*384,)](source, output, torch.zeros(16, device="cuda", dtype=torch.int32))
-        for bias in (0.,1.25):
+        if os.getenv('D_EP_LAYOUT') == '1':
+            weights,ids = torch.randn(24,256).topk(8)
+            ids,weights = ids.cuda(),weights.softmax(1).cuda()
+            _,counts,handle,_,hook = buf.low_latency_dispatch(
+                x,ids,weights,48,256,quant_type=1,quant_group_size=0,return_recv_hook=True)
+            hook()
+            y = buf.get_next_low_latency_combine_buffer(handle)
+            results.append([list(y.shape),list(y.stride()),str(y.dtype),y.is_contiguous()])
+            fill[(16*384,)](source, output, counts)
+            _,_,hook = buf.low_latency_combine(output,ids,weights,handle,zero_copy=False,return_recv_hook=True)
+            hook()
+            stream.synchronize()
+        for bias in (() if results else (0.,1.25)):
             check()
             scores = torch.randn(24,256)
             scores[:,:16] += bias
@@ -128,6 +140,10 @@ def run(split=True, direct=False):
             for p in workers:
                 p.wait()
         values = [json.loads((path/str(r)).read_text()) for r in range(16)]
+        if os.getenv('D_EP_LAYOUT') == '1':
+            assert all(v == values[0] for v in values)
+            print('16 ranks, shape stride dtype contiguous', values[0])
+            return
         print('direct',direct,'split',split,'median us',[median(item[i][1] for item in values) for i in (0,1)])
         return [[a[0] for a in item] for item in values]
 
@@ -135,6 +151,8 @@ def run(split=True, direct=False):
 if __name__ == '__main__':
     if len(sys.argv)>1:
         worker(int(sys.argv[1]), Path(sys.argv[2]), bool(int(sys.argv[3])), bool(int(sys.argv[4])))
+    elif os.getenv('D_EP_LAYOUT') == '1':
+        run()
     else:
         ref = run()
         assert run(False) == ref, 'single dispatch differs from default'
