@@ -89,6 +89,8 @@ if 'start_hy4_aux' in Path(overlay,'vllm/model_executor/layers/fused_moe/runner/
     files += ['logs/route_aux.log','route_aux.py','build_aux60.py']
 if 'const size_t reserve=' in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_cpp.cpp').read_text():
     files += ['build_reserve.py','check_reserve.py','logs/check_reserve.log']
+if overlay=='return66':
+    files += ['logs/check_reserve66.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     tar.add(record,arcname='confirmed.json')
     for item in files:

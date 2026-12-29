@@ -7,7 +7,9 @@ init_logger("vllm.hy4.proj")
 from hcu_adapter.kernels.int8_scaled_mm_cpp import try_scaled_mm, _graph_counts
 
 torch.manual_seed(122930)
-m=60
+import sys
+m=int(sys.argv[1]) if len(sys.argv)>1 else 60
+assert m in (54,60,66)
 def tensors(n,k):
     return (torch.randint(-127,128,(m,k),dtype=torch.int8,device='cuda'),
             torch.randint(-127,128,(n,k),dtype=torch.int8,device='cuda'),
