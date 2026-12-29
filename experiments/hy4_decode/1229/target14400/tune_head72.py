@@ -28,7 +28,7 @@ def bench(g):
 
 check()
 m=int(sys.argv[1])
-assert m in (12,72)
+assert m in (12,60,66,72)
 torch.manual_seed(1230+m)
 w=torch.randn(60416,6144,dtype=torch.bfloat16,device='cuda')
 a=torch.randn(m,6144,dtype=w.dtype,device=w.device)
@@ -36,7 +36,7 @@ base=(16 if m==12 else 64,64,128,2,1)
 reference=torch.mm(a,w.T,out_dtype=torch.float32)
 cases={base:capture(base)}
 assert cases[base] is not None
-for bm in ((128,64,32) if m==72 else (16,)):
+for bm in ((128,64,32) if m>16 else (16,)):
     for bn in (32,64,128):
         for bk in (64,128):
             for warps in (2,4,8):
