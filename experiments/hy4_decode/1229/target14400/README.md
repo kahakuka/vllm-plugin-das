@@ -253,3 +253,7 @@ peer12 与共享专家下投影组合。88、80 并发短测 mean TPOT 分别为
 ### k5_aux60 长测与 best_10837
 
 72 并发十波 720/720，客户端 mean TPOT 24.097809 ms，P95 24.446722 ms，2.680929 RPS，单卡 10837.66 TPM。接受长度 3.98893，无抢占。72 并发未走 30 行专用分支，微小变化可能来自测量波动。80 并发三波 25.360659 ms 未通过。
+
+### TP2 量化通信对照
+
+运行 hipcc -std=c++17 -O3 --offload-arch=gfx938 -fPIC -shared -x hip tp_quant.hip -o libtp_quant.so 编译测试库。probe_tp_quant.py 在八对卡上比较量化数据与 FP32 缩放值，并在图重放中测时。仅作为预检。保留 peer16、peer17 的校验和计时。

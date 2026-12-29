@@ -9,6 +9,7 @@ assert num in ('16','17','18')
 assert src in ('prefetch60','rotary60') and Path(dst).name==dst
 check=Path('logs/check_peer'+num+'.log').read_text().splitlines()
 assert any(x.startswith('verified EP16') for x in check)
+assert sum('errors [0, 0, 0]' in x for x in check)==8
 prefix=f'verified 16 ranks, 154 layers, native/peer14/peer{num} ms '
 line,=(x for x in Path('logs/route'+num+'.log').read_text().splitlines() if x.startswith(prefix))
 times=json.loads(line[len(prefix):])

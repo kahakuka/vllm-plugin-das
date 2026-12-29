@@ -481,6 +481,15 @@ if [[ "$D_OVERLAY" == aux60 && ! -e logs/check_index3.log ]]; then
     timeout -k 10 140 python3 -u check_index.py >logs/check_index3.log 2>&1 || echo "Exclude incomplete index test"
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == pipe60 && ! -e logs/probe_tp_quant.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    tp_work=$(mktemp -d "$PWD/logs/tp_quant.XXXXXXXX")
+    TP_WORK="$tp_work" timeout -k 15 210 python3 -m torch.distributed.run --standalone --nproc-per-node=16 probe_tp_quant.py >logs/probe_tp_quant.log 2>&1 || echo "Exclude TP2 quantized exchange"
+    rmdir "$tp_work" 2>/dev/null || true
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
