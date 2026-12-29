@@ -1,0 +1,20 @@
+--- a/vllm/distributed/device_communicators/cuda_communicator.py
++++ b/vllm/distributed/device_communicators/cuda_communicator.py
+@@ -470,6 +470,17 @@
+         pynccl_comm = self.pynccl_comm
+         if pynccl_comm is None or pynccl_comm.disabled:
+             return super().all_gather(input_, dim)
++
++        # HY4 TP2 sequence shards and sparse index shards are already rank-major.
++        # Gather directly on the current stream, with no layout change.
++        if (dim == 0 and self.world_size == 2 and self.unique_name.startswith("tp:")
++                and input_.is_contiguous() and input_.device == pynccl_comm.device
++                and ((input_.shape == (24, 6144) and input_.dtype == torch.bfloat16)
++                     or (input_.shape == (24, 2048) and input_.dtype == torch.int32))):
++            logger.info_once(f"HY4 K5 direct TP2 gather active {input_.shape}")
++            output = input_.new_empty((48, input_.shape[1]))
++            pynccl_comm.all_gather(output, input_)
++            return output
+ 
+         # On ROCm, the base-class all_gather (all_gather_into_tensor) is faster
+         # than the manual pynccl + torch.empty + movedim + reshape path below,
