@@ -20,7 +20,7 @@ def sample(step, width):
     return np.stack(cases).astype(np.int32)
 
 
-def tune(n, k, hint, train, test, width):
+def tune(n, k, hint, train, test, width, extended=False):
     import torch
     from deepgemm import m_grouped_w4a8_gemm_nt_masked_hipc as gemm
     from deepgemm.configs.w4a8_masked_hipc import select_w4a8_hipc_masked_config as config
@@ -31,9 +31,12 @@ def tune(n, k, hint, train, test, width):
     out = torch.empty(e, m, n, dtype=torch.bfloat16)
     base = config(hint, n, k, e)
     modes = {config(h, n, k, e)['MODE'] for h in [4, 8, 16, 32, 56, 128]}
+    if extended:
+        base = dict(MODE=1322, PERSISTENT_MULTIPLIER=8)
+        modes.update([1070, 2282])
     configs = [base]
     for mode in sorted(modes):
-        for mult in (4, 8, 12, 16):
+        for mult in ((4, 6, 8, 10, 12, 16) if extended else (4, 8, 12, 16)):
             option = dict(MODE=mode, PERSISTENT_MULTIPLIER=mult)
             if option not in configs:
                 configs.append(option)
@@ -94,8 +97,11 @@ if __name__ == '__main__':
     def data(s1, s2):
         return list(torch.tensor(np.concatenate((sample(s1, width)[:16], sample(s2, width)[:16]))))
     train, test = data(384, 512), data(640, 768)
-    choices = [tune(n, k, h, train, test, width) for n, k, h in [(4096, 6144, 16), (6144, 2048, 16)]]
+    extended = sys.argv[2:] == ['extended']
+    assert not extended or width == 48
+    choices = [tune(n, k, h, train, test, width, extended) for n, k, h in [(4096, 6144, 16), (6144, 2048, 16)]]
     print('validated', choices)
-    tmp = Path(f'hipc{width}.tmp')
+    output = Path('hipc48_more.json' if extended else f'hipc{width}.json')
+    tmp = output.with_suffix('.tmp')
     tmp.write_text(json.dumps(choices))
-    tmp.replace(f'hipc{width}.json')
+    tmp.replace(output)
