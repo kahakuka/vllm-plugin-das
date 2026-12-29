@@ -3,9 +3,10 @@ from pathlib import Path
 import sys,shutil
 from statistics import median
 src,dst=sys.argv[1:]
-assert src in ('focus60','focus66','prefetch60','return60') and Path(dst).name==dst
+assert src in ('focus60','focus66','prefetch60','return60','direct60','direct66') and Path(dst).name==dst
 times={}
-for line in Path('logs/probe_tp_quant.log').read_text().splitlines():
+log='logs/quant_wall.log' if src.startswith('direct') else 'logs/probe_tp_quant.log'
+for line in Path(log).read_text().splitlines():
     if line.startswith('exact '):
         _,gpu,m,a,b=line.split()
         times[int(gpu),int(m)]=float(a),float(b)

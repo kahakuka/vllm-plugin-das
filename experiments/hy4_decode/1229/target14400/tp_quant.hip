@@ -52,9 +52,11 @@ __global__ void barrier_tp(Mail* me,Mail* peer){
     unsigned step=me->step+1;
     ((volatile Mail*)peer)->ready=step;
     __threadfence_system();
-    auto start=clock64();
-    while(((volatile Mail*)me)->ready<step)
-        if(clock64()-start>10000000000ull)__builtin_trap();
+    unsigned long long start=__builtin_amdgcn_s_memrealtime();
+    while(((volatile Mail*)me)->ready<step){
+        unsigned long long now=__builtin_amdgcn_s_memrealtime();
+        if(now>=start && now-start>200000000ull)__builtin_trap();
+    }
     me->step=step;
 }
 __global__ void receive_quant(Mail* me,int offset,uint4* q,float* scales){

@@ -104,7 +104,7 @@ if Path(overlay,'hcu_vllm_das/tp_scatter.py').exists():
     if num=='20':
         files += ['read_scatter.py','logs/scatter_wall.log']
 if Path(overlay,'hcu_vllm_das/tp_quant.py').exists():
-    files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/probe_tp_quant.log']
+    files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/quant_wall.log' if num=='20' else 'logs/probe_tp_quant.log']
 if overlay.endswith('72') and Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
     files += ['build_wider.py','index72.py','rotate72.py','peer16cap72.py','logs/index72.log','logs/rotate72.log','logs/peer16cap72.log','logs/tune_gate72.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:

@@ -74,7 +74,7 @@ def run():
                 times[j].append(a.elapsed_time(b)*1000/(11*24))
             compare(i)
             if rank==0:
-                print('exact',gpu,rows,*[round(median(v),3) for v in times],flush=True)
+                os.write(1, ('exact %d %d %.3f %.3f\n' % (gpu,rows,*map(median,times))).encode())
             # Release captured RCCL references before destroying the process group.
             stream.synchronize()
             del graph, graphs
