@@ -192,3 +192,20 @@ agmask48，tiles48.json，TP2 DP8 EP16，64 并发，192/192，mean TPOT 24.9428
 
 ### 长测输入校验
 打包时比对短测与长测的实际 DFly 和 KV 配置，逐文件校验 609 份原始输入并保存 payloads.sha256。640 请求按原顺序循环使用前 31 份，保留实际服务日志及逐请求计时。原始输入继续引用远端 ../payloads。
+
+### 2026-12-29 K5 十波验收通过
+
+64 并发，640/640，零抢占，客户端 mean TPOT 24.991321408413313 ms，P95 25.322733653668543 ms，输出 2483.064675385574 tok/s，2.3033995133446883 RPS，单卡 9311.492532695902 TPM。服务端均值 25.1784 ms，仅供对照。单次长测比 25 ms 低约 0.00868 ms，仍可能受负载波动影响。DFly 实测 K=5，平均接受长度 3.98893。
+
+以 confirmed.csv 和 confirmed.json 为准。agmask48 使用 tiles48.json、HIPC 下投影倍数 6、共享专家门控与分发重叠、AITER TP2 通信、六行索引和融合有效长度掩码的 D576 注意力。validated.tar.gz 包含代码、实测脚本、服务日志、逐请求记录和显存释放记录。SHA-256 为 6c3196c2b26e0218cbec2974e6bfe64f28a544636e1b701485dc10d19b0d2836。
+
+在原容器 1225_d 下的新子目录解压 validated.tar.gz，执行以下命令。启动前确认 16 卡可用，沿用原容器的网络与模型路径。
+
+```bash
+ln -s ../payloads payloads
+sha256sum --quiet -c payloads.sha256
+bash restore.sh agmask48
+bash serve_k5_agmask48.sh
+```
+
+服务就绪后在同目录另一终端运行 `python3 -u sweep.py --manual 16x1 64x3 64x10`，先预热再按原顺序复测。原始长测可直接执行 `python3 verify_k5.py runs/k5_agmask48_confirm/c64x10` 和 `python3 check_pages44.py runs/k5_agmask48_confirm/c64x10` 复核。
