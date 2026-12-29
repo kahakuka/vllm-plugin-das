@@ -53,7 +53,10 @@ def test(m,n,k):
     graphs=[]
     for module in (base,cold):
         f=module.try_scaled_mm
-        assert f(a,w[0],sa,sw,tune=module is cold) is not None
+        if module is cold:
+            assert f(a,w[0],sa,sw,tune=True) is not None
+        # Only an ordinary eager invocation provisions graph-capture handles.
+        assert f(a,w[0],sa,sw) is not None
         g=torch.cuda.CUDAGraph()
         with torch.cuda.graph(g):
             result=[f(a,x,sa,sw) for x in w.unbind()]

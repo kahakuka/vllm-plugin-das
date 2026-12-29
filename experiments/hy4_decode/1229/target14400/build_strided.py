@@ -5,7 +5,7 @@ import sys
 
 src,dst=sys.argv[1:]
 assert src in ('pipe60','full60','qwide66') and Path(dst).name==dst
-lines=Path('logs/check_rotary.log').read_text().splitlines()
+lines=Path('logs/retry_rotary.log').read_text().splitlines()
 assert 'complete strided rotary' in lines
 best={}
 for line in lines:

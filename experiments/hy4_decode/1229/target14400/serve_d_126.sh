@@ -363,6 +363,20 @@ if [[ "$D_OVERLAY" == qwide60 && ! -e logs/cold10816.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == qwide66 && ! -e logs/retry_cold10816.log ]]; then
+  (
+    export PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    pids=()
+    for n in 10816 6144 4096; do
+      k=6144
+      if [[ "$n" == 6144 ]]; then k=8192; fi
+      HIP_VISIBLE_DEVICES=${#pids[@]} timeout -k 10 165 python3 -u tune_cold.py "$n" "$k" >"logs/retry_cold$n.log" 2>&1 &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete rotating-weight test"; done
+  )
+  python3 lease.py check
+fi
 if [[ "$D_OVERLAY" == qwide60 && ! -e logs/check_rotary.log ]]; then
   PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
     timeout -k 10 100 python3 -u check_rotary.py >logs/check_rotary.log 2>&1 || echo "Exclude incomplete M-RoPE test"
@@ -382,6 +396,12 @@ if [[ "$D_OVERLAY" == qwide66 && ! -e logs/packed60_10816.log ]]; then
     done
     for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete packed projection test"; done
   )
+  python3 lease.py check
+fi
+# Finish all projection probes before export of profile flags.
+if [[ "$D_OVERLAY" == qwide66 && ! -e logs/retry_rotary.log ]]; then
+  PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+    timeout -k 10 135 python3 -u check_rotary.py >logs/retry_rotary.log 2>&1 || echo "Exclude incomplete M-RoPE test"
   python3 lease.py check
 fi
 profile_args=()

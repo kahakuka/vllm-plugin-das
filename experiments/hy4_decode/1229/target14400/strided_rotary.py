@@ -18,14 +18,14 @@ def _rotate(Q,K,P,C,QS:tl.constexpr,KS:tl.constexpr,PS:tl.constexpr,PT:tl.conste
     if block == 32//G:
         x = K + row*KS
         if NEOX:
-            a = tl.load(x+d).to(c.dtype)
-            b = tl.load(x+d+32).to(c.dtype)
-            tl.store(x+d,a*c-b*s)
-            tl.store(x+d+32,b*c+a*s)
+            ka = tl.load(x+d).to(c.dtype)
+            kb = tl.load(x+d+32).to(c.dtype)
+            tl.store(x+d,ka*c-kb*s)
+            tl.store(x+d+32,kb*c+ka*s)
         else:
             t = tl.arange(0,64)
-            a,b = tl.split(tl.reshape(tl.load(x+t).to(c.dtype),(32,2)))
-            tl.store(x+t,tl.interleave(a*c-b*s,b*c+a*s))
+            ka,kb = tl.split(tl.reshape(tl.load(x+t).to(c.dtype),(32,2)))
+            tl.store(x+t,tl.interleave(ka*c-kb*s,kb*c+ka*s))
     else:
         h = block*G+tl.arange(0,G)
         z = Q + row*QS + h[:,None]*256
