@@ -442,6 +442,17 @@ if [[ "$D_OVERLAY" == rotary60 && ! -e logs/check_index.log ]]; then
     timeout -k 10 140 python3 -u check_index.py >logs/check_index.log 2>&1 || echo "Exclude incomplete index rotation"
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == full60 && ! -e logs/check_peer17.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer17.py >logs/check_peer17.log 2>&1 || echo "Exclude peer17"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer17.log; then
+      timeout -k 15 195 python3 -u route17.py >logs/route17.log 2>&1 || echo "Exclude replay"
+    fi
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
