@@ -506,7 +506,7 @@ if [[ "$D_OVERLAY" == aux60 && ! -e logs/check_index3.log ]]; then
     timeout -k 10 140 python3 -u check_index.py >logs/check_index3.log 2>&1 || echo "Exclude incomplete index test"
   python3 lease.py check
 fi
-if [[ ( "$D_OVERLAY" == return66 || "$D_OVERLAY" == pipe60 ) && ! -e logs/probe_tp_quant.log ]]; then
+if [[ ( "$D_OVERLAY" == banks66 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == pipe60 ) && ! -e logs/probe_tp_quant.log ]]; then
   (
     export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
     tp_work=$(mktemp -d "$PWD/logs/tp_quant.XXXXXXXX")
