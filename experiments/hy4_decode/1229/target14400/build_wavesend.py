@@ -55,5 +55,8 @@ for n,width in [(25,256),(26,384),(27,768)]:
 s=Path("route22.py").read_text().replace('route22.py','route25.py')
 for n in (22,23,24):
     s=s.replace(f'peer{n}',f'peer{n+3}')
+# Only 256 threads passed EP16. Never replay unchecked variants.
+s=s.replace(',peer26,peer27','').replace(',peer26.PeerGroup(group),peer27.PeerGroup(group)','').replace('/peer26/peer27','')
+assert 'peer26' not in s and 'peer27' not in s
 compile(s,'route25.py','exec')
 Path('route25.py').write_text(s)

@@ -8,7 +8,7 @@ import numpy as np
 import torch
 import torch.distributed as dist
 import deep_ep
-import peer20,peer21,peer25,peer26,peer27
+import peer20,peer21,peer25
 from check_peer20 import compare
 from fill_ep16 import fill_tokens
 from lease import check
@@ -24,7 +24,7 @@ def worker(rank,folder):
     cap=72
     size=deep_ep.Buffer.get_low_latency_rdma_size_hint(cap,6144,16,256)
     buf=deep_ep.Buffer(group,4096*1024**2,size,low_latency_mode=True,num_qps_per_rank=16,explicitly_destroy=True)
-    peers=[None,peer20.PeerGroup(group),peer21.PeerGroup(group),peer25.PeerGroup(group),peer26.PeerGroup(group),peer27.PeerGroup(group)]
+    peers=[None,peer20.PeerGroup(group),peer21.PeerGroup(group),peer25.PeerGroup(group)]
     stream=torch.cuda.Stream()
     results=[]
     with torch.cuda.stream(stream):
@@ -107,4 +107,4 @@ if __name__=='__main__':
     else:
         from tune_narrow import run
         values=np.array(run(72,'route25.py'))
-        print('verified 16 ranks, 231 layers, native/peer20/peer21/peer25/peer26/peer27 ms',np.median(values,axis=0).tolist())
+        print('verified 16 ranks, 231 layers, native/peer20/peer21/peer25 ms',np.median(values,axis=0).tolist())

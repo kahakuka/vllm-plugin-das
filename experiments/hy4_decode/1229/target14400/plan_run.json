@@ -1130,6 +1130,26 @@
     }
   },
   {
+    "name": "k5_rapid72",
+    "k": 5,
+    "seq": 12,
+    "latency_search": true,
+    "tiers": [
+      "16x1",
+      "96x3"
+    ],
+    "env": {
+      "D_OVERLAY": "rapid72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "1"
+    }
+  },
+  {
     "name": "k5_front66",
     "k": 5,
     "seq": 11,
