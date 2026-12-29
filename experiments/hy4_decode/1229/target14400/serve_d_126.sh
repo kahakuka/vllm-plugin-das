@@ -421,7 +421,7 @@ if [[ "$D_OVERLAY" == qwide66 && ! -e logs/retry_rotary.log ]]; then
   python3 lease.py check
 fi
 if [[ "$D_OVERLAY" == full60 && ! -e logs/route_aux.log ]]; then
-  PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  PYTHONPATH="$PWD/pipe60" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
     timeout -k 15 220 python3 -u route_aux.py >logs/route_aux.log 2>&1 || echo "Exclude incomplete shared-expert overlap"
   python3 lease.py check
 fi
@@ -435,6 +435,11 @@ if [[ "$D_OVERLAY" == full60 && ! -e logs/ihc_prefetch30.log ]]; then
     done
     for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete iHC prefetch"; done
   )
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == rotary60 && ! -e logs/check_index.log ]]; then
+  PYTHONPATH="$PWD/rotary60" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+    timeout -k 10 140 python3 -u check_index.py >logs/check_index.log 2>&1 || echo "Exclude incomplete index rotation"
   python3 lease.py check
 fi
 profile_args=()

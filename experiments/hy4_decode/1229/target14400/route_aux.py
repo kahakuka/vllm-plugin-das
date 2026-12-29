@@ -21,7 +21,7 @@ def worker(rank,folder):
     dist.init_process_group('gloo',init_method='file://'+str(folder/'group'),
                             world_size=16,rank=rank,timeout=timedelta(seconds=80))
     group=dist.group.WORLD
-    cap=60
+    cap=66
     size=deep_ep.Buffer.get_low_latency_rdma_size_hint(cap,6144,16,256)
     buf=deep_ep.Buffer(group,4096*1024**2,size,low_latency_mode=True,num_qps_per_rank=16,explicitly_destroy=True)
     peers=[None,peer14.PeerGroup(group),peer14.PeerGroup(group)]
@@ -35,7 +35,7 @@ def worker(rank,folder):
             return torch.randint(-127,128,(n,k),dtype=torch.int8,device='cuda'),torch.rand(n,1,device='cuda')/128
         up,us=weight(4096,6144)
         down,ds=weight(6144,2048)
-        for m in (24,36):
+        for m in (30,33):
             routes=torch.from_numpy(np.load(f'route{m}.npy')[:,rank].copy()).cuda()
             ids=routes[0].clone()
             x=torch.randn(m,6144,dtype=torch.bfloat16,device='cuda')
@@ -116,5 +116,5 @@ if __name__=='__main__':
         worker(int(sys.argv[1]),Path(sys.argv[2]))
     else:
         from tune_narrow import run
-        values=np.array(run(60,'route_aux.py'))
+        values=np.array(run(66,'route_aux.py'))
         print('verified 16 ranks, 154 layers, native/peer14/aux14 ms',np.median(values,axis=0).tolist())
