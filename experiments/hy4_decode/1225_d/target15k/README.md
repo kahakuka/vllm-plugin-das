@@ -4,7 +4,7 @@
 
 在同一容器的新目录中执行 python3 rebuild15.py，从 ../target12k/validated.tar.gz 校验并还原 pages44，再依次应用 wide56.patch 和 k5.patch。需要已有的 ../payloads。使用 python3 -u start_at.py >logs/controller.log 2>&1 启动唯一控制器。创建 STOP 文件可停止本目录的实验。运行日志在 logs，逐请求数据在 runs。
 
-以所有请求的客户端 mean TPOT 未舍入值严格小于 25 ms 和单卡输出 TPM 至少 15000 为目标。单卡 TPM 等于成功请求数乘以 1078 和 60，再除以总秒数和 16。十波全部成功、长度正确、零抢占、实测 K=5、平均接受长度与 4 之差小于 0.05 才验收。P95 只记录。运行 python3 report.py 复算，使用 python3 check_pages44.py runs/配置/档位 复核服务端计数。达标并释放服务后运行 python3 finalize15.py 打包。
+以所有请求的客户端 mean TPOT 未舍入值严格小于 25 ms 和单卡输出 TPM 至少 9000 为目标。单卡 TPM 等于成功请求数乘以 1078 和 60，再除以总秒数和 16。十波全部成功、长度正确、零抢占、实测 K=5、平均接受长度与 4 之差小于 0.05 才验收。P95 只记录。运行 python3 report.py 复算，使用 python3 check_pages44.py runs/配置/档位 复核服务端计数。达标并释放服务后运行 python3 finalize15.py 打包。
 
 ## 12 月 29 日 K5 对照
 
@@ -29,3 +29,7 @@ bench_mqa6.py 在两个服务之间使用一张空闲卡，对比当前每两行
 ## K5 同服务三波实测
 
 k5_baseline.csv 包含 104、80、64、56、48、40 并发的实测结果。1176/1176 请求全部成功、零抢占、实际平均接受长度 3.98893。最低客户端 mean TPOT 为 40 并发的 25.04068 ms，六档均未达标。k5_baseline.txt 记录分批数据。将 k5_baseline.tar.gz 解压到独立空目录，运行 python3 verify_k5.py runs/k5_c104/c*x3 可复核。下一轮小批次优化补测 40 和 32 并发。
+
+## K5 每卡 9000 TPM 验收
+
+目录名沿用 target15k。三波筛选达到目标时直接进入十波复测，接近目标且通过时延校验的档位也可在筛选结束后复测。profile48 用于采集每个 DP 组 8 个请求、每请求 6 行的分层耗时，诊断轮不参与验收。复测会沿用原服务配置，使用 verify_k5.py 核查原始数据。

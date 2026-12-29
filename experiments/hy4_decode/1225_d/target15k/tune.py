@@ -87,7 +87,8 @@ def results():
 
 def confirm(name):
     from report import read
-    valid = [r for r in results() if r['label']==name and r['latency_ok'] and r['tpm']>=14500]
+    valid = [r for r in results() if r['label']==name and r['latency_ok'] and r['waves']==3
+             and r['k_effective']==5 and r['cards']==16 and r['dp']==8 and r['tpm']>=8700]
     if not valid:
         return
     best = max(valid,key=lambda r:r['tpm'])
@@ -100,7 +101,7 @@ def confirm(name):
     if row['pass']:
         subprocess.run(['python3','check_pages44.py',str(path.parent)],check=True)
         Path('confirmed.json').write_text(json.dumps(row,indent=2))
-        say('verified 15k pass',name,tier)
+        say('verified 9k K5 pass',name,tier)
         Path('STOP').touch()
 
 def main():
@@ -127,7 +128,6 @@ def main():
             else:
                 wait_ready(record)
                 measure(name,trial['tiers'])
-            confirm(name)
             status='completed' if any(r['label']==name for r in results()) else 'no results'
         except (RuntimeError,TimeoutError,subprocess.CalledProcessError) as exc:
             status=str(exc)

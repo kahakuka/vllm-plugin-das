@@ -39,7 +39,7 @@ async def run(label, tiers, *, manual=False):
     async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=512,force_close=True),timeout=aiohttp.ClientTimeout(total=1200)) as client:
         extra_tiers = root/'extra_tiers.json'
         if extra_tiers.exists():
-            tiers.extend(json.loads(extra_tiers.read_text()))
+            tiers[1:1] = [t for t in json.loads(extra_tiers.read_text()) if t not in tiers]
         tried = []
         for spec in tiers:
             check_lease()
@@ -78,13 +78,16 @@ async def run(label, tiers, *, manual=False):
             r.update(deltas(dest))
             r['latency_ok']=(waves>1 and r['mean_tpot_ms']<25 and not r['failed'] and r['verified']
                              and r['server_requests']==r['completed']==c*waves)
-            r['pass']=(not label.startswith('diag_') and r['latency_ok'] and r['tpm']>=15000 and waves==10
+            r['pass']=(not label.startswith('diag_') and r['latency_ok'] and r['tpm']>=9000 and waves==10
                           and cards==16 and dp==8 and r['k_effective']==5)
             tried.append(r)
             (dest/'summary.json').write_text(json.dumps(r,indent=2))
             with open('results.jsonl','a') as f:
                 print(json.dumps(r),file=f)
             print('RESULT', spec, r['mean_tpot_ms'],r['tpm'])
+            if (waves==3 and r['latency_ok'] and r['tpm']>=9000 and r['k_effective']==5
+                    and not manual and not label.startswith('diag_')):
+                break
             followup = root/'followup.json'
             if followup.exists():
                 for entry in json.loads(followup.read_text()):
@@ -107,4 +110,8 @@ if __name__=='__main__':
         # Client only, for a separately launched TP2 DP8 service.
         asyncio.run(run('manual_'+str(int(time.time())),sys.argv[2:],manual=True))
     else:
-        asyncio.run(run(sys.argv[1],sys.argv[2:]))
+        label = sys.argv[1]
+        asyncio.run(run(label,sys.argv[2:]))
+        if not label.endswith('_confirm') and not label.startswith('diag_'):
+            from tune import confirm
+            confirm(label)

@@ -16,14 +16,16 @@ with tarfile.open(bundle) as tar:
 subprocess.run(['bash','restore.sh','pages44','wide56'],check=True)
 for path,sha in json.loads(Path('pages44_hashes.json').read_text()).items():
     assert hashlib.sha256((Path('wide56')/path).read_bytes()).hexdigest()==sha
-for dest in ['wide56','profile52','k5','profile78','small5']:
+for dest in ['wide56','profile52','k5','profile78','small5','profile48']:
     if dest != 'wide56':
-        shutil.copytree('k5' if dest in ('profile78','small5') else 'wide56',dest,symlinks=True)
+        base = 'k5' if dest in ('profile78','small5') else 'wide56'
+        shutil.copytree('small5' if dest=='profile48' else base,dest,symlinks=True)
     subprocess.run(['patch','--batch','--fuzz=0','-p1','-d',dest],
                    input=Path(dest+'.patch').read_bytes(),check=True)
 Path('runs').mkdir()
 Path('logs/profile52').mkdir(parents=True)
 Path('logs/profile78').mkdir()
+Path('logs/profile48').mkdir()
 Path('payloads').symlink_to('../payloads',target_is_directory=True)
 assert Path('payloads/ready').is_file()
 shutil.copyfile('plan_run.json','plan.json')

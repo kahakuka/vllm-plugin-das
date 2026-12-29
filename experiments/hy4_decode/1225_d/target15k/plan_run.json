@@ -40,6 +40,9 @@
     },
     "tiers": [
       "16x1",
+      "64x3",
+      "72x3",
+      "slot60x3",
       "80x3",
       "56x3",
       "48x3",
@@ -48,11 +51,11 @@
     ]
   },
   {
-    "name": "diag_profile78",
+    "name": "diag_profile48",
     "k": 5,
-    "seq": 13,
+    "seq": 8,
     "env": {
-      "D_OVERLAY": "profile78",
+      "D_OVERLAY": "profile48",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -63,15 +66,15 @@
     },
     "tiers": [
       "16x1",
-      "104x3"
+      "64x3"
     ]
   },
   {
-    "name": "k5_c96",
+    "name": "k5_64slot",
     "k": 5,
-    "seq": 12,
+    "seq": 8,
     "env": {
-      "D_OVERLAY": "k5",
+      "D_OVERLAY": "small5",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -82,26 +85,30 @@
     },
     "tiers": [
       "16x1",
-      "96x3"
+      "slot64x3",
+      "slot62x3",
+      "56x3"
     ]
   },
   {
-    "name": "k5_c112",
+    "name": "k5_72q4",
     "k": 5,
-    "seq": 14,
+    "seq": 9,
     "env": {
-      "D_OVERLAY": "k5",
+      "D_OVERLAY": "small5",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
       "D_MAP": "tiles.json",
       "D_DRAFT_EAGER": "false",
-      "D_QUEUES": "2",
+      "D_QUEUES": "4",
       "D_INTERVAL": "4"
     },
     "tiers": [
       "16x1",
-      "112x3"
+      "72x3",
+      "64x3",
+      "slot68x3"
     ]
   }
 ]

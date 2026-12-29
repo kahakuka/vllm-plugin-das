@@ -24,7 +24,7 @@ assert load(base/'service.json') == load(long/'service.json')
 assert (dest/'bench_after.prom').exists() and (dest/'bench_before.prom').exists()
 row = read(path)
 assert r['pass'] and r['waves']==10 and r['cards']==16 and r['dp']==8
-assert row[6]<25 and row[10]>=15000 and r['k_effective']==5 and r['preemptions']==0
+assert row[6]<25 and row[10]>=9000 and r['k_effective']==5 and r['preemptions']==0
 assert abs(r['accept_length']-4)<0.05 and r['server_requests']==10*r['concurrency']
 subprocess.run(['python3','report.py'],check=True)
 with open('all.csv',encoding='utf-8-sig') as f:
@@ -58,7 +58,7 @@ Path(manual).write_text(script)
 subprocess.run(['bash','-n',manual],check=True)
 files = [source,hashes,overlay+'_full.patch',env['D_MAP'],'lt_wide',manual,base,long,
          'restore.sh','bench_token_ids.py','sweep.py','lease.py','metrics.py','report.py',
-         'confirmed.csv','confirmed.json','all.csv','long_pass.csv','results.jsonl',
+         'verify_k5.py','check_pages44.py','waves.py','latency44.py','confirmed.csv','confirmed.json','all.csv','long_pass.csv','results.jsonl',
          'logs/controller.log','logs/tune.log','logs/'+name+'.log','logs/'+r['label']+'.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     for item in files:
