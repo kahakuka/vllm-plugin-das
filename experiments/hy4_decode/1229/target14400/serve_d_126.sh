@@ -1078,6 +1078,9 @@ fi
 if [[ "$D_OVERLAY" == lead72 && ! -e logs/slots72.log ]]; then
   VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HIP_VISIBLE_DEVICES=0 timeout -k 10 75 python3 -u tune_slots72.py >logs/slots72.log 2>&1 || echo "slots72 rejected"
 fi
+if [[ "$D_MAP" == wave72.json && ! -e logs/route_return72.log ]]; then
+  VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH="$PWD/pipe60" timeout -k 15 240 python3 -u route_return72.py >logs/route_return72.log 2>&1 || echo "Exclude EP return candidates"
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')

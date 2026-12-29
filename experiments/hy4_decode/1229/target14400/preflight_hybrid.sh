@@ -23,4 +23,5 @@ else
     cmp qpack72.py "$D_OVERLAY/vllm/model_executor/layers/attention/qpack72.py"
 fi
 cmp gate72.py "$D_OVERLAY/hcu_vllm_das/gate72.py"
+if [[ "$D_MAP" == wave72.json ]]; then python3 check_wave72.py; fi
 if [[ "$D_MAP" == rank72.json ]]; then python3 check_rank72.py; fi

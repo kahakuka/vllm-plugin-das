@@ -93,6 +93,8 @@ if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
     files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
 if overlay=='lean60':
     files += ['build_lean60.py','check_stream72.py','logs/check_stream72.log','check_text72.py','logs/check_text72.log','build_peer21.py','route21.py','logs/route22.log','enable_gate_hook.py','build_router_mm.py','logs/router_mm.log','tune_router_mm.py']
+if env['D_MAP']=='wave72.json':
+    files += ['check_wave72.py','fit_wave72.py','place_wave72.py','place72.py','logs/place_wave72.log','logs/fit_wave72.log']
 if overlay=='lead72':
     files += ['build_lead72.py', 'route_lead.py', 'logs/route_lead.log', 'route36.npy']
 if overlay in ('shard72','lead72'):
