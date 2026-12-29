@@ -452,5 +452,25 @@
       "D_QUEUES": "2",
       "D_INTERVAL": "1"
     }
+  },
+  {
+    "name": "diag_detail66",
+    "k": 5,
+    "seq": 11,
+    "env": {
+      "D_OVERLAY": "diag66",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "1"
+    },
+    "tiers": [
+      "16x1",
+      "88x2",
+      "80x2"
+    ]
   }
 ]
