@@ -59,6 +59,8 @@ if [[ "$D_OVERLAY" == profile48 && ! -e logs/check_mqa_48.log ]]; then
   python3 lease.py check
 fi
 if [[ ${D_TUNE_HIPC48:-0} == 1 && -f logs/profile48/loads44_15_00768.npy ]]; then
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_mqa_48.py --edges >logs/check_edges.log 2>&1 || echo "See logs/check_edges.log"
+  python3 lease.py check
   if [[ ! -e hipc48.json ]]; then
     HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_hipc52.py 48 >logs/tune_hipc48.log 2>&1 || echo "See logs/tune_hipc48.log"
     python3 lease.py check
