@@ -1081,6 +1081,27 @@ fi
 if [[ "$D_MAP" == wave72.json && ! -e logs/route_return72.log ]]; then
   VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH="$PWD/pipe60" timeout -k 15 240 python3 -u route_return72.py >logs/route_return72.log 2>&1 || echo "Exclude EP return candidates"
 fi
+if [[ "$D_APIS" == 4 && "$D_OVERLAY" == rapid72 && ! -e logs/route32.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    for v in 28 32; do
+      timeout -k 15 195 python3 -u "check_peer$v.py" >"logs/check_peer$v.log" 2>&1 || exit 1
+      python3 lease.py check || exit 1
+      grep -q '^verified EP16' "logs/check_peer$v.log" || exit 1
+    done
+    PYTHONPATH="$PWD/pipe60" timeout -k 15 265 python3 -u route32.py >logs/route32.log 2>&1
+  ) || echo "Exclude EP return variants"
+  python3 lease.py check
+fi
+if [[ "$D_APIS" == 4 && "$D_OVERLAY" == rapid72 && ! -e logs/probe_row72.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    tp_work=$(mktemp -d "$PWD/logs/tp_row.XXXXXXXX")
+    TP_WORK="$tp_work" timeout -k 15 210 python3 -m torch.distributed.run --standalone --nproc-per-node=16 probe_row72.py >logs/probe_row72.log 2>&1 || echo "Exclude TP2 per-row signals"
+    rmdir "$tp_work" 2>/dev/null || true
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
