@@ -22,6 +22,14 @@ path = dest/'summary.json'
 assert r == json.loads(load(path))
 assert load(base/'service.json') == load(long/'service.json')
 assert (dest/'bench_after.prom').exists() and (dest/'bench_before.prom').exists()
+assert load(base/'active_config.json') == load(long/'active_config.json')
+service_log = Path('logs') / Path(json.loads(load(base/'service.json'))['log']).name
+payload_hashes = json.loads(load('payloads/ready')) + json.loads(load('payloads/extra.json'))['extra']
+inputs = json.loads(load(dest/'inputs.json'))
+assert len(set(payload_hashes)) == len(payload_hashes) == inputs['available']
+for i, digest in enumerate(payload_hashes):
+    assert hashlib.sha256(Path('payloads', str(i)).read_bytes()).hexdigest() == digest
+Path('payloads.sha256').write_text(''.join(f'{digest}  payloads/{i}\n' for i, digest in enumerate(payload_hashes)))
 row = read(path)
 assert r['pass'] and r['waves']==10 and r['cards']==16 and r['dp']==8
 assert row[6]<25 and row[10]>=9000 and r['k_effective']==5 and r['preemptions']==0
@@ -56,7 +64,7 @@ assert 'lease.py' not in script and 'HY4_D_1228_ROOT' not in script
 manual = 'serve_'+name+'.sh'
 Path(manual).write_text(script)
 subprocess.run(['bash','-n',manual],check=True)
-files = [source,hashes,overlay+'_full.patch',env['D_MAP'],'lt_wide',manual,base,long,
+files = [service_log,'payloads.sha256',source,hashes,overlay+'_full.patch',env['D_MAP'],'lt_wide',manual,base,long,
          'restore.sh','bench_token_ids.py','sweep.py','lease.py','metrics.py','report.py',
          'verify_k5.py','check_pages44.py','waves.py','latency44.py','confirmed.csv','confirmed.json','all.csv','long_pass.csv','results.jsonl',
          'logs/controller.log','logs/tune.log','logs/'+name+'.log','logs/'+r['label']+'.log']
