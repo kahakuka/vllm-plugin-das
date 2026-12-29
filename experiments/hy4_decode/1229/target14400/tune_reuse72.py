@@ -14,8 +14,9 @@ def variant(retained, reverse, warps, trans):
     src = src.replace('if REUSE:\n            keys+=',f'if j >= {4-retained}:\n            keys+=')
     if not reverse:
         src = src.replace('idx=512//D-1-i','idx=i')
+    index = '3-i' if reverse else 'i'
     src = src.replace('if REUSE:\n            value=keys[512//D-1-i]',
-                      f'if idx >= {4-retained}:\n            value=keys[idx-{4-retained}]')
+                      f'if {index} >= {4-retained}:\n            value=keys[{index}-{4-retained}]')
     if trans:
         src = src.replace('out=tl.dot(norm,value)','out=tl.trans(tl.dot(tl.trans(value),tl.trans(norm)))')
     src = src.replace('from .merge2', 'from hcu_vllm_das.merge2')

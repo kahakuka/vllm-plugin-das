@@ -8,7 +8,7 @@ from lease import check
 
 
 def sample(step, width):
-    rows = np.stack([np.load(f'logs/profile{width}/loads44_{i:02d}_{step:05d}.npy')[:, 1:78]
+    rows = np.stack([np.load(f"{'logs' if width==72 else '../../1225_d/target15k/logs'}/profile{width}/loads44_{i:02d}_{step:05d}.npy")[:, 1:78]
                      for i in range(16)], axis=2)
     rows = rows[(rows.sum(axis=(2, 3)) == width*8*8).all(1)].reshape(-1, 16, 16)
     rng = np.random.default_rng(step)
@@ -90,7 +90,7 @@ def tune(n, k, hint, train, test, width, extended=False):
 if __name__ == '__main__':
     check()
     width = int(sys.argv[1]) if sys.argv[1:] else 72
-    assert width == 72
+    assert width in (48,72)
     import torch
     torch.manual_seed(1229)
     torch.set_default_device('cuda')
@@ -99,9 +99,9 @@ if __name__ == '__main__':
     train, test = data(384, 512), data(640, 768)
     extended = sys.argv[2:] == ['extended']
     assert not extended or width == 72
-    choices = [tune(n, k, h, train, test, width, extended) for n, k, h in [(4096, 6144, 32), (6144, 2048, 32)]]
+    choices = [tune(n, k, 16 if width==48 else h, train, test, 72, extended) for n, k, h in [(4096, 6144, 32), (6144, 2048, 32)]]
     print('validated', choices)
-    output = Path('hipc48_more.json' if extended else f'hipc{width}.json')
+    output = Path('hipc48_more.json' if extended else f'hipc{width}.json' if width==72 else 'hipc48in72.json')
     tmp = output.with_suffix('.tmp')
     tmp.write_text(json.dumps(choices))
     tmp.replace(output)
