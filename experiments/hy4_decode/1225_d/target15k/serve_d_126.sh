@@ -119,6 +119,10 @@ if [[ ${D_TUNE_MORE:-0} == 1 && -f logs/profile48/loads44_15_00768.npy ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_hipc52.py 48 extended >logs/tune_hipc_more.log 2>&1 || echo "Extended HIPC search failed"
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == mask48 ]]; then
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_mask48.py >logs/check_mask48.log 2>&1
+  python3 lease.py check
+fi
 if [[ "$D_OVERLAY" == stack48 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_lt48.py >logs/check_lt48.log 2>&1 || echo "See logs/check_lt48.log"
   python3 lease.py check
