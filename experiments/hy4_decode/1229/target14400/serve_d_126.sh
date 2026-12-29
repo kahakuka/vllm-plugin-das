@@ -747,7 +747,7 @@ if [[ "$D_OVERLAY" == direct66 && ! -e logs/tune_shared.log ]]; then
   )
   python3 lease.py check
 fi
-if [[ "$D_OVERLAY" == direct60 && ! -e logs/route_front.log ]]; then
+if [[ "$D_OVERLAY" == side72 && ! -e logs/route_front.log ]]; then
   (
     export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
     PYTHONPATH="$PWD/joint72" timeout -k 15 310 python3 -u route_front.py >logs/route_front.log 2>&1 || echo "Exclude pre-router overlap"
@@ -761,6 +761,17 @@ if [[ "$D_OVERLAY" == side72 ]]; then
   python3 read_scatter.py
   test -f libtp_quant.so
   test "$(grep -c '^exact ' logs/quant_wall.log)" -eq 40
+fi
+if [[ "$D_OVERLAY" == direct60 && ! -e logs/check_peer21.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer21.py >logs/check_peer21.log 2>&1 || echo "Exclude peer21"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer21.log; then
+      PYTHONPATH="$PWD/pipe60" timeout -k 15 220 python3 -u route21.py >logs/route21.log 2>&1 || echo "Exclude peer21 shared replay"
+    fi
+  )
+  python3 lease.py check
 fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
