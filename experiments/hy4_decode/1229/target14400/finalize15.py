@@ -80,6 +80,8 @@ if Path(overlay,'hcu_vllm_das/peer6.py').exists():
         files += ['build_notify.py','verify_mailbox.py','build_peer19.py','route19.py','check_peer19.py']
     if num=='20':
         files += ['build_peer20.py','route20.py','check_peer20.py','build_stable.py']
+    if overlay=='joint72':
+        files += ['build_stable72.py']
     route='route19_shared' if num=='19' else 'route_test' if num=='6' else 'route'+num
     files += [f'libpeer{num}.so',f'peer{num}.hip',f'peer{num}.py',f'logs/check_peer{num}.log',f'logs/{route}.log']
 if Path(overlay,'hcu_vllm_das/strided_rotary.py').exists():

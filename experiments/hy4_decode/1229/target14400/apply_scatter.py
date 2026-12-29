@@ -5,7 +5,7 @@ import sys
 import shutil
 
 src,dst=sys.argv[1:]
-assert src in ('focus60','notify60','notify66','joined72','stable60','stable66') and Path(dst).name==dst
+assert src in ('focus60','notify60','notify66','joined72','stable60','stable66','stable72') and Path(dst).name==dst
 if src.startswith('stable'):
     from read_scatter import rows
 else:

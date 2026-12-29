@@ -3,7 +3,7 @@ from pathlib import Path
 import sys,shutil
 from statistics import median
 src,dst=sys.argv[1:]
-assert src in ('focus60','focus66','prefetch60','return60','direct60','direct66') and Path(dst).name==dst
+assert src in ('focus60','focus66','prefetch60','return60','direct60','direct66','direct72') and Path(dst).name==dst
 times={}
 log='logs/quant_wall.log' if src.startswith('direct') else 'logs/probe_tp_quant.log'
 for line in Path(log).read_text().splitlines():
@@ -34,7 +34,7 @@ edit(pkg/'models/hy4_standard/attention.py',
     ('    def forward(self, positions, hidden_states, llama_4_scaling=None):','''    def quantize_tp_shard(self, x, rows):
         if (not self.skip_topk or not hasattr(self, "_joined_qkv")
                 or not self.gated_mla or self.use_hpc_gated_mla
-                or rows not in (48,54,60,66) or x.shape != (rows//2,6144)
+                or rows not in (48,54,60,66,72) or x.shape != (rows//2,6144)
                 or x.dtype != torch.bfloat16 or not x.is_contiguous()):
             return None
         from vllm.distributed import get_tp_group
