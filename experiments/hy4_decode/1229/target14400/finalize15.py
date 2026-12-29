@@ -91,6 +91,8 @@ if Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
 if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
     files += ['apply_prefetch.py','ihc_prefetch.py','tune_ihc_prefetch.py','ihc_group.py']
     files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
+if overlay=='lean60':
+    files += ['build_lean60.py','check_stream72.py','logs/check_stream72.log','check_text72.py','logs/check_text72.log','build_peer21.py','route21.py','logs/route22.log','enable_gate_hook.py','build_router_mm.py','logs/router_mm.log','tune_router_mm.py']
 if overlay=='shard72':
     files += ['build_shard72.py','shared_split72.py','tune_split36.py','logs/split36.log']
 if overlay in ('twin72','shard72'):
