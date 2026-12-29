@@ -363,6 +363,27 @@ if [[ "$D_OVERLAY" == qwide60 && ! -e logs/cold10816.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == qwide60 && ! -e logs/check_rotary.log ]]; then
+  PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+    timeout -k 10 100 python3 -u check_rotary.py >logs/check_rotary.log 2>&1 || echo "Exclude incomplete M-RoPE test"
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == qwide66 && ! -e logs/packed60_10816.log ]]; then
+  (
+    export PYTHONPATH="$PWD/join66" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    pids=()
+    for m in 60 66 54; do
+      for n in 10816 6144; do
+        k=6144
+        if [[ "$n" == 6144 ]]; then k=8192; fi
+        HIP_VISIBLE_DEVICES=${#pids[@]} timeout -k 10 185 python3 -u tune_packed.py "$m" "$n" "$k" >"logs/packed${m}_$n.log" 2>&1 &
+        pids+=("$!")
+      done
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete packed projection test"; done
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
