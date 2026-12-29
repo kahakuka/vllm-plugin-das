@@ -37,6 +37,10 @@ export VLLM_USE_BREAKABLE_CUDAGRAPH=1
 D_COMPILATION_CONFIG=${D_COMPILATION_CONFIG:-'{"mode":0,"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[1,2,4,6,12,18,24,30,36,42,48,54,60,66]}'}
 export PYTHONPATH="$PWD/${D_OVERLAY:-overlay}"
 if [[ ${D_TUNE_INT8:-0} == 1 && ! -f lt_k5.ready ]]; then
+  if [[ "$D_OVERLAY" == small5 ]]; then
+    HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_small5.py >logs/check_small5.log 2>&1
+    python3 lease.py check
+  fi
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u bench_mqa6.py >logs/bench_mqa6.log 2>&1 || echo "See logs/bench_mqa6.log"
   python3 lease.py check
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_k5.py >logs/tune_k5.log 2>&1 || echo "See logs/tune_k5.log"

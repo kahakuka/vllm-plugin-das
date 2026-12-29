@@ -1,0 +1,22 @@
+--- a/hcu_vllm_das/models/hy_v4_flash/dfly.py
++++ b/hcu_vllm_das/models/hy_v4_flash/dfly.py
+@@ -621,7 +621,7 @@
+             callable(reduce_top_tokens)
+             and is_hcu_platform()
+             and hidden_states.dtype == torch.bfloat16
+-            and 8 <= hidden_states.shape[0] <= 16
++            and 4 <= hidden_states.shape[0] <= 16
+             and head is not None and head.tp_size == 2
+             and head.num_embeddings == head.org_vocab_size == processor.org_vocab_size
+             and head.num_embeddings == 2 * head.num_embeddings_per_partition
+--- a/vllm/model_executor/layers/hy4_head.py
++++ b/vllm/model_executor/layers/hy4_head.py
+@@ -34,7 +34,7 @@
+ 
+ def apply(a, w):
+     m = a.shape[0]
+-    use = (m in (8, 9, 10, 11, 12, 13, 14, 36, 42, 48, 54, 60, 66, 72, 78, 84) and a.shape[1] == 6144 and w.shape == (60416, 6144)
++    use = (m in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 36, 42, 48, 54, 60, 66, 72, 78, 84) and a.shape[1] == 6144 and w.shape == (60416, 6144)
+            and a.dtype == w.dtype == torch.bfloat16 and a.is_cuda
+            and a.is_contiguous() and w.is_contiguous())
+     if not use:
