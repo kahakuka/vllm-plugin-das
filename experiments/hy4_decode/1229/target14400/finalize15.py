@@ -97,6 +97,8 @@ if 'max_capture_handles=176;' in Path(overlay,'hcu_adapter/kernels/int8_scaled_m
     files += ['build_banks.py','build_focus.py','check_banks.py','logs/check_banks.log',f'logs/check_focus{overlay[-2:]}.log']
 if Path(overlay,'hcu_vllm_das/tp_quant.py').exists():
     files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/probe_tp_quant.log']
+if overlay.endswith('72') and Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
+    files += ['build_wider.py','index72.py','rotate72.py','peer16cap72.py','logs/index72.log','logs/rotate72.log','logs/peer16cap72.log','logs/tune_gate72.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     tar.add(record,arcname='confirmed.json')
     for item in files:
