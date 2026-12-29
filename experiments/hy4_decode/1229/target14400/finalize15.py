@@ -80,7 +80,7 @@ if Path(overlay,'hcu_vllm_das/peer6.py').exists():
         files += ['build_notify.py','verify_mailbox.py','build_peer19.py','route19.py','check_peer19.py']
     if num=='20':
         files += ['build_peer20.py','route20.py','check_peer20.py','build_stable.py']
-    if overlay=='joint72':
+    if overlay in ('joint72','side72'):
         files += ['build_stable72.py']
     route='route19_shared' if num=='19' else 'route_test' if num=='6' else 'route'+num
     files += [f'libpeer{num}.so',f'peer{num}.hip',f'peer{num}.py',f'logs/check_peer{num}.log',f'logs/{route}.log']
@@ -91,7 +91,9 @@ if Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
 if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
     files += ['apply_prefetch.py','ihc_prefetch.py','tune_ihc_prefetch.py','ihc_group.py']
     files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
-if 'start_hy4_aux' in Path(overlay,'vllm/model_executor/layers/fused_moe/runner/shared_experts.py').read_text():
+if overlay.startswith('side'):
+    files += ['route_side.py','build_side.py','logs/route_side.log','route30.npy','route33.npy','route36.npy']
+elif 'start_hy4_aux' in Path(overlay,'vllm/model_executor/layers/fused_moe/runner/shared_experts.py').read_text():
     files += ['logs/route_aux.log','route_aux.py','build_aux60.py']
 if 'const size_t reserve=' in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_cpp.cpp').read_text():
     files += ['build_reserve.py','check_reserve.py','logs/check_reserve.log']
