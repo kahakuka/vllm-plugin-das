@@ -127,6 +127,17 @@ if [[ "$D_OVERLAY" == rope60 && ! -e logs/check_peer7.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == joinpack60 && ! -e logs/check_peer11.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer11.py >logs/check_peer11.log 2>&1 || echo "Exclude peer11"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer11.log; then
+      timeout -k 15 195 python3 -u route11.py >logs/route11.log 2>&1 || echo "Exclude replay"
+    fi
+  )
+  python3 lease.py check
+fi
 if [[ "$D_OVERLAY" == joinpack60 && ! -e logs/check_peer9.log ]]; then
   (
     export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
