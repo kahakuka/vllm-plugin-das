@@ -75,7 +75,7 @@ if Path(overlay,'hcu_vllm_das/pair_rms.py').exists():
     files += ['libpair_rms.so','pair_rms.hip','build_pair.sh','logs/check_pair.log','logs/check_draft.log']
 if Path(overlay,'hcu_vllm_das/peer6.py').exists():
     transport=Path(overlay,'hcu_vllm_das/peer6.py').read_text()
-    num,=(n for n in ('6','9','10','11') if f'libpeer{n}.so' in transport)
+    num,=(n for n in ('6','9','10','11','12') if f'libpeer{n}.so' in transport)
     route='route_test' if num=='6' else 'route'+num
     files += [f'libpeer{num}.so',f'peer{num}.hip',f'peer{num}.py',f'logs/check_peer{num}.log',f'logs/{route}.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:

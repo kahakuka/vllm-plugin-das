@@ -5,7 +5,7 @@ import shutil
 import sys
 
 src,name,num=sys.argv[1:]
-assert src in ('join60','joinpack60') and num in ('9','10','11')
+assert src in ('join60','joinpack60') and num in ('9','10','11','12')
 dest=Path(name)
 assert name==dest.name and not dest.exists()
 tests=Path(f'logs/check_peer{num}.log').read_text().splitlines()
@@ -28,7 +28,7 @@ path.write_text(s)
 path=pkg/'hy4_ll_experts.py'
 s=path.read_text()
 assert not path.is_symlink() and s.count('if capacity in (48,54,60):')==1
-if num=='11':
+if num in ('11','12'):
     s=s.replace('if capacity in (48,54,60):','if capacity == 66:')
 s=s.replace('HY4 EP16 IPC enabled',f'HY4 EP16 IPC peer{num} enabled')
 compile(s,str(path),'exec')
