@@ -60,13 +60,14 @@ for flag in ('DecodeBenchConnector','"kv_role":"kv_both"','"startup_fill":true',
 assert env['D_K']=='5' and env['D_DP']=='8' and env['D_TP']=='2'
 script = script[:script.index('\n',script.index('export PYTHONPATH='))+1] + script[script.index('profile_args=()'):]
 exports = ['export '+k+'='+shlex.quote(v) for k,v in env.items() if not k.startswith('D_TUNE_')]
-exports.append('test -d "$D_OVERLAY/vllm" && test -d lt_wide && test -f "$D_MAP" || exit 1')
+plans = 'lt72' if "parents[3]/'lt72'" in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_cpp.py').read_text() else 'lt_wide'
+exports.append(f'test -d "$D_OVERLAY/vllm" && test -d {plans} && test -f "$D_MAP" || exit 1')
 script = script.replace('python3 lease.py check\n[[ ${D_K:-5} == 5 ]] || exit 2\nexport HY4_D_1228_ROOT="$PWD"', '\n'.join(exports))
 assert 'lease.py' not in script and 'HY4_D_1228_ROOT' not in script
 manual = 'serve_'+name+'.sh'
 Path(manual).write_text(script)
 subprocess.run(['bash','-n',manual],check=True)
-files = [service_log,'payloads.sha256',source,hashes,overlay+'_full.patch',env['D_MAP'],'lt_wide',manual,base,long,
+files = [service_log,'payloads.sha256',source,hashes,overlay+'_full.patch',env['D_MAP'],plans,manual,base,long,
          'restore.sh','bench_token_ids.py','sweep.py','lease.py','metrics.py','report.py',
          'verify_k5.py','check_pages44.py','waves.py','latency44.py','confirmed.csv','all.csv','long_pass.csv','results.jsonl',
          'logs/controller.log','logs/tune.log','logs/'+name+'.log','logs/'+r['label']+'.log']

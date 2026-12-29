@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(dir='..') as tmp:
     shutil.copyfile(archive,root/archive)
     subprocess.run(['tar','-xzf',str(archive),'-C',str(root)],check=True)
     (root/'payloads').symlink_to(Path('payloads').resolve())
-    env=json.loads((root/dest.parent/'env.json').read_text())
+    env=json.loads((root/'runs'/r['label'].removesuffix('_confirm')/'env.json').read_text())
     subprocess.run(['bash','restore.sh',env['D_OVERLAY']],cwd=root,check=True)
     assert read(root/dest/'summary.json')==row
     (root/'README.md').write_text(

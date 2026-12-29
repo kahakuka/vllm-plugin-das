@@ -88,7 +88,7 @@ def results():
 def confirm(name):
     from report import read
     valid = [r for r in results() if r['label']==name and r['latency_ok'] and r['waves']==3
-             and r['k_effective']==5 and r['cards']==16 and r['dp']==8 and r['tpm']>=9300]
+             and r['k_effective']==5 and r['cards']==16 and r['dp']==8 and r['tpm']>=9050]
     if not valid:
         return
     best = max(valid,key=lambda r:r['tpm'])

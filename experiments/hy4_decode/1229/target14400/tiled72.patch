@@ -1,0 +1,27 @@
+--- a/hcu_vllm_das/block_mla.py
++++ b/hcu_vllm_das/block_mla.py
+@@ -8 +8 @@
+-             N:tl.constexpr, D:tl.constexpr, REUSE:tl.constexpr):
++             N:tl.constexpr, D:tl.constexpr, REUSE:tl.constexpr, FORWARD:tl.constexpr):
+@@ -36 +36 @@
+-        idx=512//D-1-i
++        idx=i if FORWARD else 512//D-1-i
+@@ -39 +39 @@
+-            value=keys[512//D-1-i]
++            value=keys[i] if FORWARD else keys[512//D-1-i]
+@@ -56 +56 @@
+-        kv.shape[0],counts,n,d,reuse,num_warps=warps,num_stages=1,
++        kv.shape[0],counts,n,d,reuse,rows==72 and d==128,num_warps=warps,num_stages=1,
+--- a/hcu_vllm_das/hy4_ll_experts.py
++++ b/hcu_vllm_das/hy4_ll_experts.py
+@@ -141 +141 @@
+-        if hint == 16 and out.shape[:2] == (16, 768):
++        if hint == 16 and out.shape[:2] in ((16, 768), (16, 1152)):
+@@ -145 +145 @@
+-                logger.info_once(f'HY4 K5 HIPC48 active {shape} {config}')
++                logger.info_once(f'HY4 K5 HIPC16 active {out.shape[:2]} {shape} {config}')
+--- a/hcu_adapter/kernels/int8_scaled_mm_cpp.py
++++ b/hcu_adapter/kernels/int8_scaled_mm_cpp.py
+@@ -69 +69 @@
+-    lib.plan_root=Path(__file__).resolve().parents[3]/'lt_wide'
++    lib.plan_root=Path(__file__).resolve().parents[3]/'lt72'

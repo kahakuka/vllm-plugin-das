@@ -40,6 +40,10 @@ if [[ "$D_OVERLAY" == wide72 ]]; then bash preflight72.sh; fi
 if [[ "$D_OVERLAY" == hipc72 ]]; then bash probes72.sh; fi
 if [[ "$D_OVERLAY" == mid72 ]]; then bash preflight_mid.sh; fi
 if [[ "$D_OVERLAY" == hybrid72 ]]; then bash preflight_hybrid.sh; fi
+if [[ "$D_OVERLAY" == tiled72 ]]; then
+  bash preflight_hybrid.sh
+  grep -q "^verified mask72" logs/check_tiled72.log
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
