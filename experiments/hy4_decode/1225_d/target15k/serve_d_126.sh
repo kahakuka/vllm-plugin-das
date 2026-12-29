@@ -68,6 +68,10 @@ if [[ ${D_TUNE_HIPC48:-0} == 1 && -f logs/profile48/loads44_15_00768.npy ]]; the
   OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u place48.py >logs/place48.log 2>&1 || echo "See logs/place48.log"
   python3 lease.py check
 fi
+if [[ ${D_TUNE_MLA48:-0} == 1 ]]; then
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_mla48.py >logs/tune_mla48.log 2>&1 || echo "See logs/tune_mla48.log"
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
