@@ -128,6 +128,11 @@ if [[ ${D_SIGNAL_TEST:-0} == 1 ]] && grep -q '^verified signal48 ' logs/check_si
   python3 lease.py check
 fi
 if [[ "$D_OVERLAY" == mask48 ]]; then
+  tp_work=$(mktemp -d "$PWD/logs/tp48.XXXXXXXX")
+  TP_WORK="$tp_work" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none \
+    timeout -k 15 180 python3 -m torch.distributed.run --standalone --nproc-per-node=16 probe_aiter48.py >logs/probe_aiter48.log 2>&1 || echo "See logs/probe_aiter48.log"
+  rmdir "$tp_work" 2>/dev/null || true
+  python3 lease.py check
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_mask48.py >logs/check_mask48.log 2>&1
   python3 lease.py check
 fi
