@@ -383,5 +383,29 @@
       "D_QUEUES": "2",
       "D_INTERVAL": "1"
     }
+  },
+  {
+    "name": "k5_pack60",
+    "seq": 10,
+    "k": 5,
+    "latency_search": true,
+    "tiers": [
+      "16x1",
+      "64x3",
+      "72x3",
+      "80x3",
+      "56x3",
+      "48x3"
+    ],
+    "env": {
+      "D_OVERLAY": "pack60",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "1"
+    }
   }
 ]

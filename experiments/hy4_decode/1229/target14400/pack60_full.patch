@@ -1,0 +1,2319 @@
+--- a/hcu_adapter/features/dsa/hy4_sparse_indexer.py
++++ b/hcu_adapter/features/dsa/hy4_sparse_indexer.py
+@@ -307,7 +307,7 @@
+     from vllm.model_executor.layers import sparse_attn_indexer as native
+     from vllm.platforms import current_platform
+     from vllm.utils.torch_utils import direct_register_custom_op
+-    from vllm.v1.attention.ops.rocm_aiter_mla_sparse import rocm_fp8_paged_mqa_logits_triton
++    from hcu_vllm_das.mqa_group import paged as rocm_fp8_paged_mqa_logits_triton
+     from vllm.v1.attention.ops.common import PackSeqTritonKernel, UnpackSeqTritonKernel
+     from hcu_adapter.kernels.compact_mqa_logits_triton import compact
+ 
+@@ -317,11 +317,12 @@
+     budget = min(128, envs.VLLM_SPARSE_INDEXER_MAX_LOGITS_MB) * 1024 * 1024
+     layout = DecodeLayout(PackSeqTritonKernel(), UnpackSeqTritonKernel())
+     windows = PrefillWindows(native.ops)
++    from hcu_vllm_das.ragged import selector
+     body = bind_native(inspect.unwrap(native.sparse_attn_indexer), {
+         'fp8_fp4_mqa_logits': make_prefill(provider, compact, budget, windows=windows),
+         'fp8_fp4_paged_mqa_logits': make_paged(rocm_fp8_paged_mqa_logits_triton, layout),
+         'pack_seq_triton': layout.pack, 'unpack_seq_triton': layout.unpack,
+-        'ops': windows})
++        'ops': windows, 'get_indexer_topk': selector})
+     body = windows.scope(body)
+     body = layout.scope(body, native._resolve_layer_name)
+     direct_register_custom_op(op_name=OP_NAME,
+--- a/hcu_adapter/kernels/int8_scaled_mm_cpp.py
++++ b/hcu_adapter/kernels/int8_scaled_mm_cpp.py
+@@ -66,7 +66,7 @@
+     lib=ctypes.CDLL(str(target));fn=lib.hcu_int8_lt_run
+     fn.argtypes=[ctypes.c_int]*3+[ctypes.c_void_p]*6+[ctypes.c_char_p,ctypes.c_int]
+     fn.restype=ctypes.c_int
+-    lib.plan_root=directory/'plans'
++    lib.plan_root=Path(__file__).resolve().parents[3]/'lt72'
+     return lib
+ 
+ 
+@@ -112,6 +112,23 @@
+         capturing=torch.cuda.is_current_stream_capturing()
+         if tune and (capturing or torch.distributed.is_initialized()):
+             raise RuntimeError('INT8 tuning requires independent execution outside graph capture')
++        if not tune and (m,n,k)==(60,12288,2048):
++            from .proj_tile import run
++            result=run(a,w,sa,sw,64,64,64,4,2,16,2)
++            if not capturing and not getattr(try_scaled_mm,'_proj60_verified',False):
++                from vllm.logger import init_logger
++                reference=torch.empty_like(result)
++                lib=_library()
++                if lib is None:
++                    raise RuntimeError('Missing projection reference')
++                code=lib.hcu_int8_lt_run(m,n,k,a.data_ptr(),w.data_ptr(),sa.data_ptr(),sw.data_ptr(),
++                    reference.data_ptr(),torch.cuda.current_stream(a.device).cuda_stream,
++                    _plan_directory(lib.plan_root,a.device),1)
++                if code<=0 or not result.equal(reference):
++                    raise RuntimeError('HY4 projection mismatch')
++                try_scaled_mm._proj60_verified=True
++                init_logger('vllm.hy4.proj').info_once('HY4 Q-B 60 projection verified')
++            return result
+         # Capture must never compile a library or create a plan directory.
+         if capturing and not _library.cache_info().currsize:return None
+         lib=_library()
+--- /dev/null
++++ b/hcu_adapter/kernels/proj_tile.py
+@@ -0,0 +1,37 @@
++"""INT8 projection test kernel for row-major weights and per-channel/per-token scales."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def _proj(A,W,S,T,Y,M:tl.constexpr,N:tl.constexpr,K:tl.constexpr,
++          BM:tl.constexpr,BN:tl.constexpr,BK:tl.constexpr,ORDER:tl.constexpr):
++    r=tl.program_id(1)*BM+tl.arange(0,BM)
++    c=tl.program_id(0)*BN+tl.arange(0,BN)
++    i=tl.arange(0,BK)
++    a=A+tl.where(r<M,r,0)[:,None]*K+i[None,:]
++    w=W+tl.where(c<N,c,0)[:,None]*K+i[None,:]
++    acc=tl.full((BM,BN),0,tl.int32)
++    for k in range(K//BK):
++        acc=tl.dot(tl.load(a+k*BK),tl.trans(tl.load(w+k*BK)),acc,out_dtype=tl.int32)
++    s=tl.load(S+r,r<M,0.)[:,None]
++    t=tl.load(T+c,c<N,0.)[None,:]
++    x=acc.to(tl.float32)
++    if ORDER==0:
++        y=x*t*s
++    elif ORDER==1:
++        y=x*s*t
++    else:
++        y=x*(s*t)
++    tl.store(Y+r[:,None]*N+c[None,:],y,(r[:,None]<M)&(c[None,:]<N))
++
++def run(a,w,s,t,bm,bn,bk,warps,stages,instr,order):
++    m,k=a.shape
++    n=w.shape[0]
++    assert w.shape==(n,k) and k%bk==0 and a.dtype==w.dtype==torch.int8
++    assert s.numel()==m and t.numel()==n and s.dtype==t.dtype==torch.float32
++    assert a.is_cuda and all(x.is_contiguous() and x.device==a.device for x in [a,w,s,t])
++    y=a.new_empty((m,n),dtype=torch.bfloat16)
++    _proj[(triton.cdiv(n,bn),triton.cdiv(m,bm))](a,w,s,t,y,m,n,k,bm,bn,bk,order,
++            num_warps=warps,num_stages=stages,matrix_instr_nonkdim=instr)
++    return y
+--- /dev/null
++++ b/hcu_vllm_das/block_mla.py
+@@ -0,0 +1,59 @@
++"""Diagnostic fused 64-head D576 attention, one kernel block per group of selected keys."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def _partial(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
++             N:tl.constexpr, D:tl.constexpr, REUSE:tl.constexpr, FORWARD:tl.constexpr):
++    p=tl.program_id(0)
++    r=p//(2048//N)
++    h=tl.arange(0,32)
++    col=tl.arange(0,N)
++    ids=tl.load(I+r*si+p%(2048//N)*N+col)
++    valid=(ids>=0)&(ids<size)
++    if Counts is not None:
++        valid=valid & (p%(2048//N)*N+col < tl.load(Counts+r))
++    k=KV+tl.where(valid,ids,0)[:,None]*sk
++    q=Q+r*sq+h[:,None]*sh
++    d=tl.arange(0,64)
++    logits=tl.dot(tl.load(q+512+d[None,:]),tl.trans(tl.load(k+512+d[None,:])))
++    keys=()
++    for j in tl.static_range(512//D):
++        cols=j*D+tl.arange(0,D)
++        kv=tl.load(k+cols[None,:])
++        if REUSE:
++            keys+=(kv,)
++        logits=tl.dot(tl.load(q+cols[None,:]),tl.trans(kv),logits)
++    logits=tl.where(valid[None,:],logits*scale,-float('inf'))
++    m=tl.max(logits,axis=1)
++    exp=tl.exp(logits-tl.where(m==-float('inf'),0.,m)[:,None])
++    total=tl.sum(exp,axis=1)
++    tl.store(M+p*32+h,m)
++    tl.store(L+p*32+h,m+tl.log(total))
++    norm=(exp/tl.where(total>0,total,1.)[:,None]).to(tl.bfloat16)
++    for i in tl.static_range(512//D):
++        idx=i if FORWARD else 512//D-1-i
++        cols=idx*D+tl.arange(0,D)
++        if REUSE:
++            value=keys[i] if FORWARD else keys[512//D-1-i]
++        else:
++            value=tl.load(k+cols[None,:])
++        out=tl.dot(norm,value)
++        tl.store(V+p*16384+h[:,None]*512+cols[None,:],out)
++
++def fused(q,kv,ids,scale,sink,n,d,warps,reuse,out,counts=None):
++    from .merge2 import _merge2
++    rows=q.shape[0]
++    parts=2048//n
++    v=q.new_empty(rows*parts,32,512)
++    m=q.new_empty((rows*parts,32),dtype=torch.float32)
++    l=torch.empty_like(m)
++    if out is None:
++        out=q.new_empty(rows,32,512)
++    om,ol=m.new_empty(rows,32),l.new_empty(rows,32)
++    _partial[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
++        kv.shape[0],counts,n,d,reuse,rows in (48,54,60,66,72) and d==128,num_warps=warps,num_stages=1,
++        matrix_instr_nonkdim=16 if d==128 and rows in (48,54,60,66,72) else 0)
++    _merge2[(32,rows,2)](v,m,l,sink,out,om,ol,parts,sink is not None,256,True,num_warps=1)
++    return out,om,ol
+--- /dev/null
++++ b/hcu_vllm_das/draft_top.py
+@@ -0,0 +1,54 @@
++"""Exact TP2 greedy DFly reduction for two unpadded 60416-token shards."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def _tiles(L, T, BLOCK:tl.constexpr, PARTS:tl.constexpr):
++    p=tl.program_id(0)
++    i=p%PARTS*BLOCK+tl.arange(0,BLOCK)
++    x=tl.load(L+p//PARTS*60416+i,i<60416,-float("inf")).to(tl.float32)
++    nan=x!=x
++    value=tl.max(tl.where(nan,-float("inf"),x),0)
++    first_nan=tl.min(tl.where(nan,i,60416),0)
++    first=tl.min(tl.where(x==value,i,60416),0)
++    tl.store(T+2*p,tl.where(first_nan<60416,float("nan"),value))
++    tl.store(T+2*p+1,tl.where(first_nan<60416,first_nan,first))
++
++@triton.jit
++def _local(T, O, start, PARTS:tl.constexpr):
++    r=tl.program_id(0)
++    i=(r*PARTS+tl.arange(0,PARTS))*2
++    x=tl.load(T+i)
++    idx=tl.load(T+i+1).to(tl.int32)
++    nan=x!=x
++    value=tl.max(tl.where(nan,-float("inf"),x),0)
++    first_nan=tl.min(tl.where(nan,idx,60416),0)
++    first=tl.min(tl.where(x==value,idx,60416),0)
++    tl.store(O+2*r,tl.where(first_nan<60416,float("nan"),value))
++    tl.store(O+2*r+1,start+tl.where(first_nan<60416,first_nan,first))
++
++@triton.jit
++def _global(P, O, m, sr, sc):
++    i=tl.arange(0,16)
++    a=tl.load(P+i*sr,i<m,0.)
++    b=tl.load(P+i*sr+2*sc,i<m,0.)
++    slot=tl.where((a==a)&((b!=b)|(b>a)),3,1)
++    tl.store(O+i,tl.load(P+i*sr+slot*sc,i<m,0.).to(tl.int64),i<m)
++
++def local_pair(logits,start,block=2048):
++    m,n=logits.shape
++    assert logits.is_contiguous() and n==60416 and start in (0,60416)
++    parts=65536//block
++    tmp=logits.new_empty((m,parts,2),dtype=torch.float32)
++    out=logits.new_empty((m,2),dtype=torch.float32)
++    _tiles[(m*parts,)](logits,tmp,block,parts,num_warps=4)
++    _local[(m,)](tmp,out,start,parts,num_warps=1)
++    return out
++
++def top(p):
++    m=p.shape[0]
++    assert 0<m<=16 and p.shape==(m,4) and p.dtype==torch.float32
++    out=p.new_empty((m,),dtype=torch.int64)
++    _global[(1,)](p,out,m,*p.stride(),num_warps=1)
++    return out
+--- /dev/null
++++ b/hcu_vllm_das/fused_gate.py
+@@ -0,0 +1,20 @@
++"""Combine HY4's elementwise BF16 sigmoid and multiply for strided gate rows."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def _gate(A,G,Y,STRIDE:tl.constexpr,BLOCK:tl.constexpr):
++    idx=tl.program_id(0)*BLOCK+tl.arange(0,BLOCK)
++    x=tl.load(A+idx).to(tl.float32)
++    g=tl.load(G+(idx//8192)*STRIDE+idx%8192).to(tl.float32)
++    s=tl.div_rn(1.,1.+tl.exp(-g)).to(tl.bfloat16).to(tl.float32)
++    tl.store(Y+idx,x*s)
++
++def gate(x,g):
++    if not (x.dtype==g.dtype==torch.bfloat16 and x.ndim==2 and x.shape==g.shape
++            and x.shape[1]==8192 and x.is_contiguous() and g.stride(1)==1 and x.numel()):
++        return x*torch.sigmoid(g)
++    y=torch.empty_like(x)
++    _gate[(x.numel()//1024,)](x,g,y,g.stride(0),1024,num_warps=4)
++    return y
+--- /dev/null
++++ b/hcu_vllm_das/gate72.py
+@@ -0,0 +1,29 @@
++"""Fixed-shape HY4 elementwise gate with the two original BF16 rounding points."""
++import torch
++import triton
++import triton.language as tl
++from triton.language.extra import libdevice
++
++
++@triton.jit
++def _quant(X, G, Q, S, STRIDE: tl.constexpr):
++    row = tl.program_id(0)
++    cols = tl.arange(0, 8192)
++    idx = row * 8192 + cols
++    g = tl.load(G + row * STRIDE + cols).to(tl.float32)
++    x = tl.load(X + idx).to(tl.float32)
++    sigmoid = tl.div_rn(1., 1. + tl.exp(-g)).to(tl.bfloat16).to(tl.float32)
++    y = (x * sigmoid).to(tl.bfloat16).to(tl.float32)
++    maximum = tl.maximum(tl.max(tl.abs(y)), 1e-10)
++    q = libdevice.nearbyint(y * (127 / maximum)).to(tl.int8)
++    tl.store(Q + idx, q)
++    tl.store(S + row, maximum / 127)
++
++
++def quant(x, g, warps):
++    assert x.shape == g.shape == (x.shape[0], 8192) and x.dtype == g.dtype == torch.bfloat16
++    assert x.is_contiguous() and g.stride(1) == 1
++    q = torch.empty_like(x, dtype=torch.int8)
++    s = torch.empty((x.shape[0], 1), dtype=torch.float32, device=x.device)
++    _quant[(x.shape[0],)](x, g, q, s, g.stride(0), num_warps=warps, num_stages=1)
++    return q, s
+--- a/hcu_vllm_das/hy4_d576.py
++++ b/hcu_vllm_das/hy4_d576.py
+@@ -37,7 +37,7 @@
+ 
+ def resident_geometry(q, kv, indices):
+     return (
+-        q.shape[0] > 0 and q.shape[1:] == (64, 576)
++        q.shape[0] > 0 and q.shape[1:] == (32, 576)
+         and kv.shape[1:] == (1, 576) and kv.shape[0] >= 2048
+         and indices.shape[-1] == 2048
+         and q.dtype == kv.dtype == torch.bfloat16 and indices.dtype == torch.int32
+@@ -63,7 +63,27 @@
+ 
+ def sparse_entry(fallback):
+     def sparse(q, kv, indices, sm_scale, d_v=512, attn_sink=None, topk_length=None, out=None):
+-        if not selected.get() or d_v != 512 or not resident_geometry(q, kv, indices):
++        if (not selected.get() and d_v == 512 and q.shape[0] <= 84
++                and resident_geometry(q, kv, indices)
++                and (out is None or out.is_contiguous() and out.shape == (q.shape[0], 32, 512))):
++            from .block_mla import fused
++            from vllm.logger import init_logger
++            init_logger(f'vllm.{__name__}').info_once('HY4 block D576 decode active')
++            counts = None
++            if (q.shape[0] in (48, 54, 60, 66, 72) and topk_length is not None
++                    and topk_length.numel() == q.shape[0] and topk_length.is_contiguous()
++                    and topk_length.dtype in (torch.int32, torch.int64)):
++                counts = topk_length
++                init_logger(f'vllm.{__name__}').info_once('HY4 K5 mask active')
++            elif topk_length is not None:
++                cols = torch.arange(2048, device=q.device, dtype=torch.int32)
++                indices = indices.masked_fill(cols >= topk_length.view(-1, 1, 1), -1)
++            n, d, reuse = (64,64,True)
++            if q.shape[0] in (48, 54, 60, 66, 72):
++                d = 128
++                init_logger(f'vllm.{__name__}').info_once('HY4 K5 D576 width128 active')
++            return fused(q, kv, indices, sm_scale, attn_sink, n, d, 2, reuse, out, counts)
++        if d_v != 512 or not resident_geometry(q, kv, indices):
+             return fallback(q, kv, indices, sm_scale, d_v, attn_sink, topk_length, out)
+         output, maximum, lse = resident_d576_with_sink(q, kv, indices, sm_scale, attn_sink, topk_length)
+         if out is not None:
+--- a/hcu_vllm_das/hy4_fused_routing.py
++++ b/hcu_vllm_das/hy4_fused_routing.py
+@@ -1,6 +1,6 @@
+ # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+ # SPDX-License-Identifier: Apache-2.0
+-"""Use Core's fused sigmoid router on owned HY4 DP16 low-latency runners.
++"""Use Core's fused sigmoid router on owned HY4 TP2/DP8 low-latency runners.
+ 
+ Core retains select_experts, capture callbacks, EPLB mapping, index dtype,
+ padding masks and the actual operator. Restart when changing this policy.
+@@ -38,7 +38,7 @@
+         and cfg.use_v2_model_runner and cfg.compilation_config.mode==0
+         and (hf.hidden_size,hf.n_routed_experts,hf.num_experts_per_tok)==(6144,256,8)
+         and (p.tensor_parallel_size,p.pipeline_parallel_size,p.prefill_context_parallel_size,
+-             p.decode_context_parallel_size,p.data_parallel_size)==(1,1,1,1,16)
++             p.decode_context_parallel_size,p.data_parallel_size)==(2,1,1,1,8)
+         and p.enable_expert_parallel and not p.enable_eplb and not p.enable_elastic_ep
+         and not getattr(p,'enable_dbo',False) and getattr(p,'ubatch_size',0) in (0,1)
+         and not envs.VLLM_BATCH_INVARIANT and not rocm_aiter_ops.is_fused_moe_enabled()
+@@ -75,7 +75,7 @@
+         and hidden.is_contiguous() and logits.is_contiguous() and bias.is_contiguous())
+ 
+ 
+-def _route(self,hidden_states,router_logits,indices_type,*,input_ids=None):
++def _select(self,hidden_states,router_logits,indices_type,*,input_ids=None):
+     if not _requested() or not _can_route(self,hidden_states,router_logits,indices_type):
+         return self._hcu_native_grouped_compute(self,hidden_states,router_logits,indices_type,
+             input_ids=input_ids)
+@@ -86,6 +86,10 @@
+         topk=self.top_k,renormalize=self.renormalize,indices_type=indices_type,
+         input_tokens=input_ids,routed_scaling_factor=self.routed_scaling_factor)
+ 
++
++def _route(self,hidden_states,router_logits,indices_type,*,input_ids=None):
++    weights, ids = _select(self,hidden_states,router_logits,indices_type,input_ids=input_ids)
++    return weights, self._hy4_slots[ids].to(ids.dtype)
+ 
+ def attach(model,cfg):
+     if not enabled(cfg):return model
+@@ -101,13 +105,15 @@
+             continue
+         parallel=runner.moe_config.moe_parallel_config
+         if (parallel.all2all_backend!='deepep_low_latency'
+-                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,16,1,16)
++                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,8,1,16)
+                 or not _routing_contract(router)
+                 or router._compute_routing.__func__ is not GroupedTopKRouter._compute_routing):
+             continue
++        router._hy4_slots = runner.expert_map_manager.hy4_slots
+         router._hcu_native_grouped_compute=router._compute_routing.__func__
+         router._compute_routing=MethodType(_route,router)
+         attached+=1
++    assert attached == 77, attached
+     if attached:
+-        logger.info_once('HY4 native fused sigmoid routing enabled for DP16/EP16 LL')
++        logger.info_once('HY4 native fused sigmoid routing enabled for TP2/DP8/EP16 LL')
+     return model
+--- a/hcu_vllm_das/hy4_ihc_launch.py
++++ b/hcu_vllm_das/hy4_ihc_launch.py
+@@ -44,7 +44,18 @@
+ 
+ _LAUNCH = {'_PRE_STAGE1_WARPS': 4, '_PRE_STAGE2_WARPS': 4}
+ tuned_pre = bind_constructor(kernels.triton_ihc_pre, _LAUNCH)
+-tuned_chain = bind_constructor(kernels.triton_ihc_post_pre_rms_norm, _LAUNCH)
++_base_tuned_chain = bind_constructor(kernels.triton_ihc_post_pre_rms_norm, dict(_LAUNCH, _BLOCK_D=2048))
++
++
++def tuned_chain(x, *args, **kwargs):
++    rows=x.shape[0]
++    if (x.shape==(rows,6144) and rows in (24,27,30,33,36)
++            and x.dtype==torch.bfloat16 and not kwargs and args[0].shape==(rows,4,6144)):
++        from .ihc_group import triton_ihc_post_pre_rms_norm
++        logger.info_once(f"HY4 iHC group active {rows}")
++        return triton_ihc_post_pre_rms_norm(
++            x,*args,token_first=rows==36,warps=4,stride=12,group=2 if rows in (30,36) else 1)
++    return _base_tuned_chain(x,*args,**kwargs)
+ 
+ 
+ def _vendor_topology(cfg):
+--- a/hcu_vllm_das/hy4_ll_experts.py
++++ b/hcu_vllm_das/hy4_ll_experts.py
+@@ -45,9 +45,9 @@
+         and cfg.compilation_config.cudagraph_mode == CUDAGraphMode.FULL
+         and (p.tensor_parallel_size, p.pipeline_parallel_size,
+              p.prefill_context_parallel_size, p.decode_context_parallel_size,
+-             p.data_parallel_size) == (1, 1, 1, 1, 16)
++             p.data_parallel_size) == (2, 1, 1, 1, 8)
+         and p.enable_expert_parallel and not p.enable_eplb and not p.enable_elastic_ep
+-        and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size) == (1, 16, 1, 16)
++        and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size) == (1, 8, 1, 16)
+         and actual.use_ep and actual.all2all_backend == 'deepep_low_latency'
+         and (moe.num_experts, moe.num_logical_experts, moe.num_local_experts,
+              moe.experts_per_token, moe.hidden_dim,
+@@ -104,7 +104,7 @@
+     return (
+         cfg.model_config.dtype == torch.bfloat16
+         and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size)
+-        == (1, 16, 1, 16)
++        == (1, 8, 1, 16)
+         and actual.use_ep and actual.all2all_backend == 'deepep_low_latency'
+         and (moe.num_experts, moe.num_logical_experts, moe.num_local_experts,
+              moe.experts_per_token, moe.hidden_dim,
+@@ -131,7 +131,27 @@
+         return ops.clamp_quant_ep(
+             value, limit=limit, mask_m=mask_m, expect_m=min(expect_m, 128))
+ 
++    def masked(a, b, out, counts, hint):
++        if hint == 32 and out.shape[:2] == (16, 1152):
++            shape = (out.shape[2], a[0].shape[2])
++            if shape in ((4096, 6144), (6144, 2048)):
++                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6}
++                logger.info_once(f'HY4 K5 HIPC72 active {shape} {config}')
++                return ops.gemm_masked(a, b, out, counts, hint, config=config)
++        if hint == 16 and out.shape[:2] in ((16, 768), (16, 864), (16, 960), (16, 1056), (16, 1152)):
++            shape = (out.shape[2], a[0].shape[2])
++            if shape in ((4096, 6144), (6144, 2048)):
++                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if out.shape[1]==960 or shape == (6144, 2048) else 8}
++                logger.info_once(f'HY4 K5 HIPC16 active {out.shape[:2]} {shape} {config}')
++                return ops.gemm_masked(a, b, out, counts, hint, config=config)
++        # The measured schedules cover the 44-token TP2 decode graph.
++        if hint == 16 and out.shape[:2] == (16, 704):
++            hint = {(4096, 6144): 16, (6144, 2048): 32}.get(
++                (out.shape[2], a[0].shape[2]), hint)
++        return ops.gemm_masked(a, b, out, counts, hint)
++
+     result = copy(ops)
++    result.gemm_masked = masked
+     result.clamp_quant_ep = clamp_quant_ep
+     return result
+ 
+@@ -147,7 +167,7 @@
+             self, global_num_experts, capacity, topk)
+         # Avoid undersized HIPC tiles under skew while keeping the native
+         # CPU estimate and capacity fallback. Device counts remain authoritative.
+-        return min(capacity, max(64, estimate))
++        return min(capacity, max(16, estimate))
+ 
+ 
+ def make_ll_experts(moe, quant, weights, ops, prepare):
+@@ -156,8 +176,8 @@
+         return HcuCTMaskedExperts(moe, quant, weights, ops, capacity, dispatchers)
+     cfg = get_current_vllm_config()
+     if _standard_target_supported(cfg, moe, quant, prepare):
+-        logger.info_once('Standard HY4 LL native expected-M floor64, '
+-                         'native activation persistent128 at clamp10, hint128 otherwise; '
++        logger.info_once('Standard HY4 LL native expected-M floor16, '
++                         'native activation persistent32 at clamp10, hint128 otherwise; '
+                          'native math and device counts unchanged')
+         return NativeExpectedMMaskedExperts(
+             moe, quant, weights, native_activation_ops(ops), capacity, dispatchers)
+--- /dev/null
++++ b/hcu_vllm_das/ihc_group.py
+@@ -0,0 +1,259 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""ROCm Triton iHC kernels for HY V4.
++
++This module is intentionally separate from the CUDA implementation.  The
++kernels use fp32 reductions and fixed launch shapes that are suitable for
++HIP/Triton graph capture.
++"""
++
++import torch
++
++import triton
++import triton.language as tl
++
++_BLOCK_K = 1024
++_BLOCK_D = 2048
++
++
++@triton.jit
++def _ihc_post_pre_rms_norm_stage1(
++    x_ptr,
++    residual_ptr,
++    attn_post_ptr,
++    weight_ptr,
++    partial_ptr,
++    y_ptr,
++    K_TOTAL: tl.constexpr,
++    HIDDEN_SIZE: tl.constexpr,
++    HC_MULT: tl.constexpr,
++    HC_POW2: tl.constexpr,
++    NUM_SPLITS: tl.constexpr,
++    BLOCK_K: tl.constexpr,
++    PARTIAL_STRIDE: tl.constexpr,
++    TOKEN_FIRST: tl.constexpr,
++    GROUP: tl.constexpr,
++):
++    token_base = tl.program_id(0 if TOKEN_FIRST else 1) * GROUP
++    split_idx = tl.program_id(1 if TOKEN_FIRST else 0)
++    hc_idx = tl.arange(0, HC_POW2)
++    hc_mask = hc_idx < HC_MULT
++    tl.static_assert(HIDDEN_SIZE == 6144 and BLOCK_K == 1024 and HC_MULT == 4)
++    cols = tl.arange(0, BLOCK_K)
++    offsets = split_idx * BLOCK_K + cols
++    channel = split_idx // 6
++    hidden = (split_idx % 6) * BLOCK_K + cols
++    weight_offsets = hc_idx[:, None] * K_TOTAL + offsets[None, :]
++    pre = tl.load(weight_ptr + weight_offsets)
++    post = tl.load(weight_ptr + HC_MULT * K_TOTAL + weight_offsets)
++    for token in tl.static_range(GROUP):
++        token_idx = token_base + token
++        gates = tl.load(attn_post_ptr + token_idx * HC_MULT + channel).to(tl.float32)
++        x = tl.load(x_ptr + token_idx * HIDDEN_SIZE + hidden).to(tl.float32)
++        residual = tl.load(residual_ptr + token_idx * K_TOTAL + offsets).to(tl.float32)
++        y = gates * x + residual
++        y = y.to(y_ptr.dtype.element_ty)
++        tl.store(y_ptr + token_idx * K_TOTAL + offsets, y)
++        y = y.to(tl.float32)
++
++        pre_mix = tl.sum(pre * y[None, :], axis=1)
++        post_mix = tl.sum(post * y[None, :], axis=1)
++        partial = partial_ptr + (token_idx * NUM_SPLITS + split_idx) * PARTIAL_STRIDE
++        tl.store(partial, tl.sum(y * y, axis=0))
++        tl.store(partial + 1 + hc_idx, pre_mix, mask=hc_mask)
++        tl.store(partial + 1 + HC_POW2 + hc_idx, post_mix, mask=hc_mask)
++
++
++@triton.jit
++def _ihc_post_pre_rms_norm_stage2(
++    y_ptr,
++    partial_ptr,
++    scale_ptr,
++    base_ptr,
++    norm_weight_ptr,
++    output_ptr,
++    post_ptr,
++    HIDDEN_SIZE: tl.constexpr,
++    K_TOTAL: tl.constexpr,
++    HC_MULT: tl.constexpr,
++    HC_POW2: tl.constexpr,
++    NUM_SPLITS: tl.constexpr,
++    PARTIAL_STRIDE: tl.constexpr,
++    BLOCK_D: tl.constexpr,
++    NUM_HIDDEN_BLOCKS: tl.constexpr,
++    MAGNITUDE: tl.constexpr,
++    NORM_EPS: tl.constexpr,
++    HC_EPS: tl.constexpr,
++):
++    token_idx = tl.program_id(0).to(tl.int64)
++    hc_idx = tl.arange(0, HC_POW2)
++    hc_mask = hc_idx < HC_MULT
++    partial_row = partial_ptr + token_idx * NUM_SPLITS * PARTIAL_STRIDE
++    sum_squares = tl.zeros((), dtype=tl.float32)
++    pre_mix = tl.zeros((HC_POW2,), dtype=tl.float32)
++    post_mix = tl.zeros((HC_POW2,), dtype=tl.float32)
++    for split_idx in tl.static_range(NUM_SPLITS):
++        partial = partial_row + split_idx * PARTIAL_STRIDE
++        sum_squares += tl.load(partial)
++        pre_mix += tl.load(partial + 1 + hc_idx, mask=hc_mask, other=0.0)
++        post_mix += tl.load(partial + 1 + HC_POW2 + hc_idx, mask=hc_mask, other=0.0)
++
++    reciprocal_rms = tl.rsqrt(sum_squares / K_TOTAL + NORM_EPS)
++    pre_scale = tl.load(scale_ptr)
++    post_scale = tl.load(scale_ptr + 1)
++    pre_base = tl.load(base_ptr + hc_idx, mask=hc_mask, other=0.0)
++    post_base = tl.load(base_ptr + HC_MULT + hc_idx, mask=hc_mask, other=0.0)
++    pre = tl.sigmoid(pre_mix * reciprocal_rms * pre_scale + pre_base) + HC_EPS
++    post = (
++        MAGNITUDE * tl.sigmoid(post_mix * reciprocal_rms * post_scale + post_base)
++        + HC_EPS
++    )
++    tl.store(post_ptr + token_idx * HC_MULT + hc_idx, post, mask=hc_mask)
++
++    y_row = y_ptr + token_idx * K_TOTAL
++    saved = ()
++    output_sum_squares = tl.zeros((), dtype=tl.float32)
++    for hidden_block_idx in tl.static_range(NUM_HIDDEN_BLOCKS):
++        offsets = hidden_block_idx * BLOCK_D + tl.arange(0, BLOCK_D)
++        hidden_mask = offsets < HIDDEN_SIZE
++        output = tl.zeros((BLOCK_D,), dtype=tl.float32)
++        for channel_idx in tl.static_range(HC_MULT):
++            channel = tl.load(
++                y_row + channel_idx * HIDDEN_SIZE + offsets,
++                mask=hidden_mask,
++                other=0.0,
++            ).to(tl.float32)
++            gate = tl.sum(tl.where(hc_idx == channel_idx, pre, 0.0), axis=0)
++            output += gate * channel
++        output = output.to(output_ptr.dtype.element_ty).to(tl.float32)
++        saved += (output,)
++        output_sum_squares += tl.sum(
++            tl.where(hidden_mask, output * output, 0.0), axis=0
++        )
++
++    reciprocal_rms = tl.rsqrt(output_sum_squares / HIDDEN_SIZE + NORM_EPS)
++    for hidden_block_idx in tl.static_range(NUM_HIDDEN_BLOCKS):
++        offsets = hidden_block_idx * BLOCK_D + tl.arange(0, BLOCK_D)
++        hidden_mask = offsets < HIDDEN_SIZE
++        output = saved[hidden_block_idx]
++        norm_weight = tl.load(
++            norm_weight_ptr + offsets, mask=hidden_mask, other=0.0
++        ).to(tl.float32)
++        tl.store(
++            output_ptr + token_idx * HIDDEN_SIZE + offsets,
++            (output * reciprocal_rms * norm_weight).to(output_ptr.dtype.element_ty),
++            mask=hidden_mask,
++        )
++
++
++def triton_ihc_post_pre_rms_norm(
++    x: torch.Tensor,
++    residual: torch.Tensor,
++    attn_post: torch.Tensor,
++    weight: torch.Tensor,
++    scale: torch.Tensor,
++    base: torch.Tensor,
++    norm_weight: torch.Tensor,
++    magnitude: float,
++    hc_eps: float,
++    norm_eps: float,
++    token_first=True,
++    warps=4,
++    stride=9,
++    group=1,
++) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
++    assert x.dim() == 2 and residual.dim() == 3 and attn_post.dim() == 2
++    assert x.is_cuda and residual.is_cuda and attn_post.is_cuda
++    assert weight.is_cuda and scale.is_cuda and base.is_cuda
++    assert norm_weight.is_cuda
++    assert all(
++        tensor.device == x.device
++        for tensor in (residual, attn_post, weight, scale, base, norm_weight)
++    )
++    assert x.dtype in (torch.float16, torch.bfloat16)
++    assert residual.dtype == x.dtype and attn_post.dtype == torch.float32
++    assert weight.dtype == torch.float32 and scale.dtype == torch.float32
++    assert base.dtype == torch.float32
++    x, residual, attn_post = (
++        x.contiguous(),
++        residual.contiguous(),
++        attn_post.contiguous(),
++    )
++    weight, scale, base = (
++        weight.contiguous(),
++        scale.contiguous(),
++        base.contiguous(),
++    )
++    # Normal serving makes this loaded parameter contiguous in the post-load
++    # hook; keep this guard for direct callers and alternate loading paths.
++    norm_weight = norm_weight.contiguous()
++    num_tokens, hidden_size = x.shape
++    hc_mult = residual.shape[1]
++    k_total = hc_mult * hidden_size
++    assert residual.shape == (num_tokens, hc_mult, hidden_size)
++    assert attn_post.shape == (num_tokens, hc_mult)
++    assert weight.shape == (2 * hc_mult, k_total)
++    assert scale.shape == (2,) and base.shape == (2 * hc_mult,)
++    assert norm_weight.shape == (hidden_size,)
++    if num_tokens == 0:
++        return (
++            torch.empty((0, hidden_size), dtype=x.dtype, device=x.device),
++            torch.empty((0, hc_mult), dtype=torch.float32, device=x.device),
++            torch.empty_like(residual),
++        )
++
++    output = torch.empty((num_tokens, hidden_size), dtype=x.dtype, device=x.device)
++    post = torch.empty((num_tokens, hc_mult), dtype=torch.float32, device=x.device)
++    y = torch.empty_like(residual)
++    hc_pow2 = triton.next_power_of_2(hc_mult)
++    num_splits = triton.cdiv(k_total, _BLOCK_K)
++    num_hidden_blocks = triton.cdiv(hidden_size, _BLOCK_D)
++    assert num_tokens % group == 0
++    partial_stride = stride
++    partial = torch.empty(
++        (num_tokens, num_splits, partial_stride),
++        dtype=torch.float32,
++        device=x.device,
++    )
++    _ihc_post_pre_rms_norm_stage1[(num_tokens//group, num_splits) if token_first else (num_splits, num_tokens//group)](
++        x,
++        residual,
++        attn_post,
++        weight,
++        partial,
++        y,
++        K_TOTAL=k_total,
++        HIDDEN_SIZE=hidden_size,
++        HC_MULT=hc_mult,
++        HC_POW2=hc_pow2,
++        NUM_SPLITS=num_splits,
++        BLOCK_K=_BLOCK_K,
++        PARTIAL_STRIDE=partial_stride,
++        TOKEN_FIRST=token_first,
++        GROUP=group,
++        num_warps=4,
++        enable_fp_fusion=False,
++    )
++    _ihc_post_pre_rms_norm_stage2[(num_tokens,)](
++        y,
++        partial,
++        scale,
++        base,
++        norm_weight,
++        output,
++        post,
++        HIDDEN_SIZE=hidden_size,
++        K_TOTAL=k_total,
++        HC_MULT=hc_mult,
++        HC_POW2=hc_pow2,
++        NUM_SPLITS=num_splits,
++        PARTIAL_STRIDE=partial_stride,
++        BLOCK_D=_BLOCK_D,
++        NUM_HIDDEN_BLOCKS=num_hidden_blocks,
++        MAGNITUDE=magnitude,
++        NORM_EPS=norm_eps,
++        HC_EPS=hc_eps,
++        num_warps=warps,
++        enable_fp_fusion=False,
++    )
++    return output, post, y
+--- /dev/null
++++ b/hcu_vllm_das/join_proj.py
+@@ -0,0 +1,26 @@
++"""HY4 fixed checkpoint only: share the token quantizer and one projection."""
++import torch
++
++def project(layer,x):
++    a=layer.fused_qkv_a_proj
++    g=layer.linear_gate
++    if (g is None or layer.use_hpc_gated_mla or x.dtype!=torch.bfloat16
++        or not x.numel() or x.ndim!=2 or g.weight.shape!=(6144,8192)
++        or a.weight.shape!=(6144,2624) or a.bias is not None or g.bias is not None
++        or not all(getattr(m,'_hcu_lightop_int8_witness',None) for m in (a,g))):
++        return a(x)[0],None
++    from lightop.quant import per_token_quant_int8
++    first=not hasattr(layer,'_joined_qkv')
++    if first:
++        assert not torch.cuda.is_current_stream_capturing()
++        weights=torch.cat([a.weight.T,g.weight.T],0).T
++        scales=torch.cat([a.weight_scale.reshape(-1,1),g.weight_scale.reshape(-1,1)])
++        layer._joined_qkv=weights,scales
++    weights,scales=layer._joined_qkv
++    q,s=per_token_quant_int8(x.contiguous())
++    out=torch.ops.vllm.int8_scaled_mm_func(q,weights,s,scales,x.dtype,None)
++    qkv,gate=out.split([2624,8192],-1)
++    if first:
++        assert torch.equal(qkv,a(x)[0]) and torch.equal(gate,g(x)[0])
++        print('HY4 joined projections verified',flush=True)
++    return qkv,gate
+--- /dev/null
++++ b/hcu_vllm_das/merge2.py
+@@ -0,0 +1,34 @@
++"""Split the existing 2048 selected keys, then merge the BF16 partials in FP32."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def _merge2(V, M, L, S, O, OM, OL, PARTS: tl.constexpr, SINK: tl.constexpr, BLOCK: tl.constexpr, HEAD_FIRST: tl.constexpr):
++    if HEAD_FIRST:
++        row = tl.program_id(1)
++        head = tl.program_id(0)
++    else:
++        row = tl.program_id(0)
++        head = tl.program_id(1)
++    i = (row * PARTS + tl.arange(0, PARTS)) * 32 + head
++    m = tl.load(M + i)
++    x = tl.where(m == -float('inf'), -float('inf'), tl.load(L + i))
++    peak = tl.max(x, 0)
++    if SINK:
++        sink = tl.load(S + head)
++        peak = tl.maximum(peak, sink)
++    peak = tl.where(peak == -float('inf'), 0., peak)
++    w = tl.exp(x - peak)
++    z = tl.sum(w, 0)
++    j = row * 32 + head
++    if tl.program_id(2) == 0:
++        tl.store(OM + j, tl.max(m, 0))
++        tl.store(OL + j, tl.where(z > 0, peak + tl.log(z), float('inf')))
++    if SINK:
++        z += tl.exp(sink - peak)
++    cols = tl.program_id(2) * BLOCK + tl.arange(0, BLOCK)
++    v = tl.load(V + i[:, None] * 512 + cols[None, :]).to(tl.float32)
++    y = tl.sum(tl.where(w[:, None] > 0, v * w[:, None], 0.), 0)
++    tl.store(O + j * 512 + cols, tl.where(z > 0, y / z, 0.))
++
+--- a/hcu_vllm_das/models/hy4_standard/attention.py
++++ b/hcu_vllm_das/models/hy4_standard/attention.py
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: Apache-2.0
+ """Owned stock-c440 MLA construction; native forward bodies remain intact."""
+ 
++import torch
+ import ast
+ import hashlib
+ import inspect
+@@ -196,7 +197,205 @@
+             self.indexer.topk_snapshot = value
+ 
+     def forward(self, positions, hidden_states, llama_4_scaling=None):
+-        output = super().forward(positions, hidden_states, llama_4_scaling)
++        if self.gated_mla and not self.use_hpc_gated_mla and self.linear_gate is not None:
++            output = self._joint_gate(positions, hidden_states, llama_4_scaling)
++        else:
++            output = super().forward(positions, hidden_states, llama_4_scaling)
+         return (
+             self.post_proj_norm(output) if self.post_proj_norm is not None else output
+         )
++
++    def _joint_gate(
++        self,
++        positions: torch.Tensor,
++        hidden_states: torch.Tensor,
++        llama_4_scaling: torch.Tensor | None = None,
++    ) -> torch.Tensor:
++        from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
++        indexed = False
++        early_q = None
++        gate_score = None
++        def project_rotary(q, k_pe):
++            q = q.view(-1, self.num_local_heads, self.qk_head_dim)
++            # Add a head dim of 1 to k_pe.
++            k_pe = k_pe.unsqueeze(1)
++            q[..., self.qk_nope_head_dim :], k_pe = self.rotary_emb(
++                positions, q[..., self.qk_nope_head_dim :], k_pe
++            )
++            return q, k_pe
++
++        kv_c_normed = None
++        q_c = None
++        if self.q_lora_rank is not None:
++            assert self.fused_qkv_a_proj is not None
++            assert self.q_a_layernorm is not None
++            assert self.q_b_proj is not None
++            from ...join_proj import project
++            qkv_lora, gate_score = project(self, hidden_states)
++            q_c, kv_lora = qkv_lora.split(
++                [self.q_lora_rank, self.kv_lora_rank + self.qk_rope_head_dim],
++                dim=-1,
++            )
++            from vllm.model_executor.layers.fusion.quant_activation import (
++                QuantizedActivation, get_input_quant_key,
++            )
++            from vllm.model_executor.layers.quantization.utils.quant_utils import (
++                kInt8DynamicTokenSym,
++            )
++            rows = qkv_lora.shape[0]
++            if (rows in (48, 54, 60, 66, 72) and qkv_lora.shape == (rows, 2624)
++                    and qkv_lora.stride() == (10816, 1) and qkv_lora.dtype == torch.bfloat16
++                    and self.q_lora_rank == 2048 and self.kv_lora_rank == 512
++                    and self.q_a_layernorm.variance_epsilon == self.kv_a_layernorm.variance_epsilon == 1.e-5
++                    and getattr(self.q_b_proj, "_hcu_lightop_int8_witness", None)
++                    and get_input_quant_key(self.q_b_proj) == kInt8DynamicTokenSym):
++                from ...pair_rms import pair
++                q_c, kv_c_normed, data, scale = pair(
++                    qkv_lora, self.q_a_layernorm.weight, self.kv_a_layernorm.weight
++                )
++                if not torch.cuda.is_current_stream_capturing() and getattr(self, "_pair_checked", 0) != rows:
++                    from vllm.logger import init_logger
++                    from lightop.quant import per_token_quant_int8
++                    ref = self.q_a_layernorm(qkv_lora[:, :2048])
++                    k_ref = self.kv_a_layernorm(kv_lora[:, :512])
++                    d, s = per_token_quant_int8(ref)
++                    if not (ref.equal(q_c) and k_ref.equal(kv_c_normed) and d.equal(data) and s.equal(scale)):
++                        raise RuntimeError("HY4 pair RMS mismatch")
++                    self._pair_checked = rows
++                    init_logger("vllm.hy4.pair").info_once(f"HY4 pair verified {rows}")
++                q_in = QuantizedActivation(data, scale, q_c.dtype, q_c.shape, kInt8DynamicTokenSym)
++            else:
++                q_c = self.q_a_layernorm(q_c)
++                q_in = q_c
++            if (rows in (48, 54, 60, 66, 72) and kv_c_normed is not None
++                    and self.indexer is not None and self.is_sparse and not self.skip_topk
++                    and BreakableCUDAGraphCapture.current() is None):
++                from vllm.utils.torch_utils import aux_stream
++                from vllm.logger import init_logger
++                side = aux_stream()
++                main = torch.cuda.current_stream()
++                capturing = torch.cuda.is_current_stream_capturing()
++                check = not capturing and getattr(self, "_overlap_checked", 0) != rows
++                if check:
++                    baseline = project_rotary(self.q_b_proj(q_in)[0], kv_lora[:, 512:].clone())
++                side.wait_stream(main)
++                with torch.cuda.stream(side):
++                    q, k_pe = project_rotary(self.q_b_proj(q_in)[0], kv_lora[:, 512:])
++                    if llama_4_scaling is None and self.mla_attn.q_pad_num_heads is None:
++                        from vllm.model_executor.layers.attention.qpack72 import pack
++                        cfg = {72: (64, 128, 4), 48: (64, 64, 4), 54: (32, 64, 2), 60: (64, 64, 4), 66: (64, 128, 4)}[rows]
++                        early_q = pack(q[..., :192].transpose(0, 1), self.mla_attn.W_UK_T, q[..., 192:], *cfg)
++                self.indexer(hidden_states, q_c, positions, self.indexer_rope_emb)
++                main.wait_stream(side)
++                if not capturing:
++                    q.record_stream(main)
++                    if early_q is not None:
++                        early_q.record_stream(main)
++                    k_pe.record_stream(main)
++                if check:
++                    if not (q.equal(baseline[0]) and k_pe.equal(baseline[1])):
++                        raise RuntimeError("HY4 Q/K rotary overlap mismatch")
++                    self._overlap_checked = rows
++                    init_logger("vllm.hy4.dual").info_once(f"HY4 dual rotary verified {rows}")
++                indexed = True
++            else:
++                q = self.q_b_proj(q_in)[0]
++        else:
++            assert self.q_proj is not None
++            assert self.kv_a_proj_with_mqa is not None
++            q = self.q_proj(hidden_states)[0]
++            kv_lora = self.kv_a_proj_with_mqa(hidden_states)[0]
++
++        if not indexed:
++            kv_c, k_pe = kv_lora.split([self.kv_lora_rank, self.qk_rope_head_dim], dim=-1)
++            if kv_c_normed is None:
++                kv_c_normed = self.kv_a_layernorm(kv_c)
++            q, k_pe = project_rotary(q, k_pe)
++
++        if llama_4_scaling is not None:
++            q *= llama_4_scaling
++
++        output_shape = (
++            hidden_states.shape[0],
++            self.num_local_heads * self.v_head_dim,
++        )
++        if BreakableCUDAGraphCapture.current() is None:
++            if not indexed and self.indexer is not None and self.is_sparse and not self.skip_topk:
++                self.indexer(hidden_states, q_c, positions, self.indexer_rope_emb)
++            if self.is_sparse:
++                self.mla_attn.impl.record_logical_topk_ready()
++            if early_q is None:
++                attn_out = self.mla_attn(q, kv_c_normed, k_pe, output_shape=output_shape)
++            else:
++                self.mla_attn._hy4_early_q = early_q
++                try:
++                    attn_out = self.mla_attn(q, kv_c_normed, k_pe, output_shape=output_shape)
++                finally:
++                    self.mla_attn._hy4_early_q = None
++        else:
++            # A breakable graph must keep the output address stable across replays.
++            attn_out = torch.empty(
++                output_shape, dtype=hidden_states.dtype, device=hidden_states.device
++            )
++            self._indexer_and_attn(
++                hidden_states, q_c, positions, q, kv_c_normed, k_pe, attn_out
++            )
++
++        if self.gated_mla and self.linear_gate is not None:
++            if self.use_hpc_gated_mla:
++                # Projection, sigmoid and the product in one launch. The gate
++                # is column-parallel and unbiased, so its local weight shard
++                # maps straight onto the local attn_out columns.
++                assert hidden_states.is_contiguous() and attn_out.is_contiguous()
++                attn_out = native.hpc_gated_mla_gemm(
++                    hidden_states,
++                    self.linear_gate.weight,
++                    attn_out,
++                )
++            else:
++                if gate_score is None:
++                    gate_score = self.linear_gate(hidden_states)[0]
++                if self.config.gating_type == "headwise":
++                    gate_score = gate_score.unsqueeze(-1)
++                    attn_out = attn_out.reshape(
++                        *attn_out.shape[:-1], -1, self.v_head_dim
++                    )
++                    attn_out = attn_out * torch.sigmoid(gate_score)
++                    attn_out = attn_out.reshape(*attn_out.shape[:-2], -1)
++                else:
++                    from ...fused_gate import gate
++                    from vllm.model_executor.layers.fusion.quant_activation import (
++                        QuantizedActivation, get_input_quant_key,
++                    )
++                    from vllm.model_executor.layers.quantization.utils.quant_utils import (
++                        kInt8DynamicTokenSym,
++                    )
++                    if (attn_out.shape == gate_score.shape == (attn_out.shape[0], 8192)
++                            and attn_out.shape[0] in (48, 54, 60, 66)
++                            and attn_out.dtype == gate_score.dtype == torch.bfloat16
++                            and attn_out.is_contiguous() and gate_score.stride(1) == 1
++                            and self.o_proj.input_is_parallel
++                            and getattr(self.o_proj, "_hcu_lightop_int8_witness", None)
++                            and get_input_quant_key(self.o_proj) == kInt8DynamicTokenSym):
++                        from ...gate72 import quant
++                        data, scale = quant(attn_out, gate_score, 8)
++                        if getattr(self, "_gate72_checked", None) != attn_out.shape[0]:
++                            if torch.cuda.is_current_stream_capturing():
++                                from vllm.logger import init_logger
++                                init_logger("vllm.hy4.gate").info_once("HY4 K5 gate72 captured")
++                            else:
++                                from lightop.quant import per_token_quant_int8
++                                ref, s = per_token_quant_int8(gate(attn_out, gate_score))
++                                if not data.equal(ref) or not scale.equal(s):
++                                    raise RuntimeError("HY4 K5 gate72 mismatch")
++                                self._gate72_checked = attn_out.shape[0]
++                                from vllm.logger import init_logger
++                                init_logger("vllm.hy4.gate").info_once("HY4 K5 gate72 verified")
++                        attn_out = QuantizedActivation(
++                            data, scale, attn_out.dtype, attn_out.shape, kInt8DynamicTokenSym
++                        )
++                    else:
++                        attn_out = gate(attn_out, gate_score)
++
++        out, _ = self.o_proj(attn_out)
++        return out
+--- a/hcu_vllm_das/models/hy4_standard/decode_graph.py
++++ b/hcu_vllm_das/models/hy4_standard/decode_graph.py
+@@ -1,5 +1,5 @@
+ # SPDX-License-Identifier: Apache-2.0
+-"""Opt-in standard text target Graph admission with an eager local draft.
++"""Opt-in standard text target Graph admission with a captured local draft.
+ 
+ Core owns capture, dispatch and target DP consensus. This policy does not
+ change buffers, attention, routing or a producer's eager execution policy.
+@@ -23,15 +23,15 @@
+     ):
+         return False
+     expected = {
+-        "tensor_parallel_size": 1, "pipeline_parallel_size": 1,
++        "tensor_parallel_size": 2, "pipeline_parallel_size": 1,
+         "prefill_context_parallel_size": 1, "decode_context_parallel_size": 1,
+-        "data_parallel_size": 16,
++        "data_parallel_size": 8,
+     }
+     return (
+         all(type(getattr(parallel, name, None)) is int
+             and getattr(parallel, name) == value for name, value in expected.items())
+         and type(parallel.data_parallel_rank) is int
+-        and 0 <= parallel.data_parallel_rank < 16
++        and 0 <= parallel.data_parallel_rank < 8
+         and parallel.enable_expert_parallel
+         and parallel.all2all_backend == "deepep_low_latency"
+         and not any(getattr(parallel, name, False) for name in (
+@@ -51,19 +51,13 @@
+         or compilation.cudagraph_mode.name != "FULL_AND_PIECEWISE"
+         or not _flag("VLLM_USE_BREAKABLE_CUDAGRAPH", default=False)
+         or spec is None or spec.method != "dfly"
+-        or spec.enforce_eager is not True
+-        or spec.draft_model_config.enforce_eager is not True
++        or spec.enforce_eager is not False
++        or spec.draft_model_config.enforce_eager is not False
+         or config.cache_config.cache_dtype not in ("auto", "bfloat16")
+         or config.lora_config is not None
+         or config.attention_config.hisparse_config is not None
+     ):
+         return False
+     transfer = config.kv_transfer_config
+-    if transfer is None:
+-        return True
+-    from .pd_policy import DIRECT_MOONCAKE_MODULE
+-    return (
+-        transfer.kv_connector == "MooncakeConnector"
+-        and transfer.kv_connector_module_path == DIRECT_MOONCAKE_MODULE
+-        and transfer.kv_role == "kv_consumer"
+-    )
++    from .pd_policy import is_decode_bench
++    return is_decode_bench(transfer)
+--- a/hcu_vllm_das/models/hy4_standard/model.py
++++ b/hcu_vllm_das/models/hy4_standard/model.py
+@@ -111,6 +111,17 @@
+             else _BOUND_MODEL_INIT
+         )
+         constructor(self, vllm_config=vllm_config, prefix=prefix)
++        if vllm_config.parallel_config.tensor_parallel_size == 2 and self.enable_ihc:
++            from vllm.distributed import get_tensor_model_parallel_rank
++            for i, layer in enumerate(self.layers):
++                if layer.block_type != "moe":
++                    continue
++                assert layer.self_attn.o_proj.tp_size == 2 and layer.self_attn.o_proj.reduce_results
++                layer.self_attn.o_proj.reduce_results = False
++                layer.sp_rank = get_tensor_model_parallel_rank()
++                layer.sp_in = i > 0 and self.layers[i-1].block_type == "moe"
++                layer.sp_out = i+1 < len(self.layers) and self.layers[i+1].block_type == "moe"
++                layer.mlp.sharded_input = True
+         self.dfly_enabled = (
+             getattr(vllm_config.speculative_config, "method", None) == "dfly"
+         )
+--- a/hcu_vllm_das/models/hy4_standard/pd_policy.py
++++ b/hcu_vllm_das/models/hy4_standard/pd_policy.py
+@@ -39,11 +39,11 @@
+     if kv_role not in ("kv_producer", "kv_consumer"):
+         raise ValueError("Standard VL PD requires a producer or consumer role")
+     expected = {
+-        "tensor_parallel_size": 1,
++        "tensor_parallel_size": 1 if producer else 2,
+         "pipeline_parallel_size": 1,
+         "decode_context_parallel_size": 1,
+         "prefill_context_parallel_size": 16 if producer else 1,
+-        "data_parallel_size": 1 if producer else 16,
++        "data_parallel_size": 1 if producer else 8,
+     }
+     backends = (
+         ("deepep_high_throughput",)
+@@ -74,11 +74,20 @@
+         )
+ 
+ 
++def is_decode_bench(transfer):
++    return (
++        getattr(transfer, "kv_connector", None) == "DecodeBenchConnector"
++        and getattr(transfer, "kv_connector_module_path", None) is None
++        and getattr(transfer, "kv_role", None) == "kv_both"
++        and getattr(transfer, "kv_connector_extra_config", {}).get("startup_fill") is True
++    )
++
++
+ def classify_standard_hy4_role(config):
+     """Return producer/decode only for an explicit standard VL target.
+ 
+     Standalone PCP16 HT remains a one-token prefill role; local DP16 is decode.
+-    A connector, if present, must be this installed direct Mooncake owner.
++    DecodeBench with startup fill runs as standalone decode alongside direct Mooncake PD.
+     Other connectors and topologies remain unsupported.
+     """
+     if not is_standard_vl_target(config.model_config.hf_config):
+@@ -87,7 +96,7 @@
+     role = "kv_consumer"
+     if transfer is None and config.parallel_config.prefill_context_parallel_size == 16:
+         role = "kv_producer"
+-    if transfer is not None:
++    if transfer is not None and not is_decode_bench(transfer):
+         if (
+             getattr(transfer, "kv_connector", None) != "MooncakeConnector"
+             or getattr(transfer, "kv_connector_module_path", None)
+--- a/hcu_vllm_das/models/hy_v4_flash/dfly.py
++++ b/hcu_vllm_das/models/hy_v4_flash/dfly.py
+@@ -621,13 +621,31 @@
+             callable(reduce_top_tokens)
+             and is_hcu_platform()
+             and hidden_states.dtype == torch.bfloat16
+-            and 8 <= hidden_states.shape[0] <= 16
+-            and head is not None and head.tp_size == 4
++            and 4 <= hidden_states.shape[0] <= 16
++            and head is not None and head.tp_size == 2
+             and head.num_embeddings == head.org_vocab_size == processor.org_vocab_size
+-            and head.num_embeddings == 4 * head.num_embeddings_per_partition
++            and head.num_embeddings == 2 * head.num_embeddings_per_partition
+             and processor.use_all_gather and processor.scale == 1.0
+             and processor.soft_cap is None and not processor.logits_as_input
+         ):
++            m = hidden_states.shape[0]
++            if (8 <= m <= 12 and head.num_embeddings_per_partition == 60416
++                    and head.shard_indices.num_org_vocab_padding == 0):
++                from vllm.distributed import tensor_model_parallel_all_gather
++                from ...draft_top import local_pair, top
++                logits = processor._apply_head(head, hidden_states, None)
++                if (logits.shape == (m, 60416) and logits.is_contiguous()
++                        and logits.dtype in (torch.bfloat16, torch.float32)):
++                    start = head.shard_indices.org_vocab_start_index
++                    pair = local_pair(logits, start, 2048 if m == 8 else 4096)
++                    ids = top(tensor_model_parallel_all_gather(pair, dim=-1))
++                    if not torch.cuda.is_current_stream_capturing() and getattr(self, "_checked_top", 0) != m:
++                        from vllm.logger import init_logger
++                        if not ids.equal(reduce_top_tokens(head, hidden_states)):
++                            raise RuntimeError("HY4 draft top mismatch")
++                        self._checked_top = m
++                        init_logger("vllm.hy4.draft").info_once(f"HY4 draft top verified {m}")
++                    return ids
+             return reduce_top_tokens(head, hidden_states)
+         return self.compute_logits(hidden_states).argmax(dim=-1)
+ 
+--- a/hcu_vllm_das/models/hy_v4_flash/dfly_compat.py
++++ b/hcu_vllm_das/models/hy_v4_flash/dfly_compat.py
+@@ -216,7 +216,7 @@
+             p, vllm_config.speculative_config.target_parallel_config,
+             enforce_eager=target.enforce_eager, allow_pcp_producer=producer,
+             allow_decode_graph=(requested(target, vllm_config.speculative_config.target_parallel_config)
+-                                and vllm_config.speculative_config.enforce_eager is True))
++                                and vllm_config.speculative_config.enforce_eager is False))
+     elif any(getattr(p, field, 1) != 1 for field in (
+         "data_parallel_size", "pipeline_parallel_size",
+         "prefill_context_parallel_size", "decode_context_parallel_size")):
+--- a/hcu_vllm_das/models/hy_v4_flash/dfly_config.py
++++ b/hcu_vllm_das/models/hy_v4_flash/dfly_config.py
+@@ -175,8 +175,8 @@
+         if family == "hy_v4":
+             from ..hy4_standard.decode_graph import requested
+             decode_graph = requested(target, parallel)
+-            if not target.enforce_eager and not (decode_graph and self.enforce_eager is True):
+-                raise ValueError("Standard HY4 DFly on stock Core requires explicit eager execution")
++            if not target.enforce_eager and not (decode_graph and self.enforce_eager is False):
++                raise ValueError("DecodeBench draft graph requires explicit non-eager execution")
+             from ..hy4_standard.pd_policy import is_standard_vl_target
+             from .dfly_topology import validate_standard_dfly_parallel
+             producer = (is_standard_vl_target(target.hf_config)
+--- a/hcu_vllm_das/models/hy_v4_flash/dfly_speculator.py
++++ b/hcu_vllm_das/models/hy_v4_flash/dfly_speculator.py
+@@ -802,6 +802,8 @@
+             assert self.cudagraph_manager is not None
+             self._refresh_full_graph_attention(descriptor, metadata, draft_slots)
+             self.cudagraph_manager.run_fullgraph(descriptor)
++            from vllm.logger import init_logger
++            init_logger("vllm.dfly.local").info_once("HY4 DecodeBench DFly FULL replay active")
+         else:
+             self._run_query_model(
+                 padded_count, metadata, draft_slots, descriptor.cg_mode
+--- a/hcu_vllm_das/models/hy_v4_flash/dfly_topology.py
++++ b/hcu_vllm_das/models/hy_v4_flash/dfly_topology.py
+@@ -24,8 +24,8 @@
+     dp = parallel.data_parallel_size
+     if (
+         type(dp) is not int
+-        or dp != 16
+-        or parallel.tensor_parallel_size != 1
++        or dp != 8
++        or parallel.tensor_parallel_size != 2
+         or not parallel.enable_expert_parallel
+         or not 0 <= parallel.data_parallel_rank < dp
+         or parallel.all2all_backend
+@@ -38,7 +38,7 @@
+         )
+     ):
+         raise ValueError(
+-            "Standard HY4 VL/DFly requires eager TP1/DP16/EP16 with fixed DeepEP HT/LL and no DBO/EPLB"
++            "Standard HY4 VL/DFly requires eager TP2/DP8/EP16 with fixed DeepEP HT/LL and no DBO/EPLB"
+         )
+ 
+ 
+@@ -60,7 +60,7 @@
+     if dp_size == 1 or dummy_run:
+         return
+     if (
+-        dp_size != 16
++        dp_size != 8
+         or state is None
+         or (state.eager is not True
+             and not (allow_graph_target and state.eager is False))
+--- a/hcu_vllm_das/moe/hy4_native_activation.py
++++ b/hcu_vllm_das/moe/hy4_native_activation.py
+@@ -8,9 +8,9 @@
+ 
+ @triton.jit
+ def _quantize(X, Q, S, COUNTS, T: tl.constexpr, COUNT_STRIDE: tl.constexpr,
+-              PARALLEL: tl.constexpr = 128):
+-    expert = tl.program_id(0)
+-    row = tl.program_id(1)
++              PARALLEL: tl.constexpr = 48):
++    expert = tl.program_id(1)
++    row = tl.program_id(0)
+     end = tl.load(COUNTS + expert * COUNT_STRIDE)
+     cols = tl.arange(0, 2048)
+     while row < end:
+@@ -38,6 +38,6 @@
+     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
+     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)
+     if capacity:
+-        _quantize[(experts, 128)](value, output, scale, counts, capacity, counts.stride(0),
++        _quantize[(48, experts)](value, output, scale, counts, capacity, counts.stride(0),
+                                  num_warps=4, enable_fp_fusion=False)
+     return output, scale
+--- /dev/null
++++ b/hcu_vllm_das/mqa6.py
+@@ -0,0 +1,46 @@
++"""K5 candidate. Read one index page for six queries in subgroups of four and two."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def _six(Q,K,S,W,C,T,O,sqb,sqn,sqh,sk,sw,st,so,
++         MAXLEN:tl.constexpr,PAGE:tl.constexpr,SPLIT:tl.constexpr,PER_ROW:tl.constexpr):
++    b=tl.program_id(0)
++    row=b*6
++    if PER_ROW:
++        e4=tl.load(C+row+tl.arange(0,4))
++        e2=tl.load(C+row+4+tl.arange(0,2))
++    else:
++        end=tl.load(C+b)
++        e4=end-5+tl.arange(0,4)
++        e2=end-1+tl.arange(0,2)
++    e4=tl.minimum(tl.maximum(e4,0),MAXLEN)
++    e2=tl.minimum(tl.maximum(e2,0),MAXLEN)
++    limit=tl.maximum(tl.max(e4,0),tl.max(e2,0))
++    h4=tl.arange(0,128)
++    h2=128+tl.arange(0,64)
++    d=tl.arange(0,128)
++    q4=tl.load(Q+b*sqb+h4[:,None]//32*sqn+h4[:,None]%32*sqh+d[None,:])
++    q2=tl.load(Q+b*sqb+h2[:,None]//32*sqn+h2[:,None]%32*sqh+d[None,:])
++    w4=tl.load(W+(row+h4//32)*sw+h4%32).to(tl.float32)
++    w2=tl.load(W+(row+h2//32)*sw+h2%32).to(tl.float32)
++    for i in tl.range(tl.program_id(1)*64,limit,SPLIT*64):
++        col=i+tl.arange(0,64)
++        base=tl.load(T+b*st+i//PAGE).to(tl.int64)*sk
++        k=tl.load(K+base+col[:,None]%PAGE*128+d[None,:])
++        sc=tl.load(S+base//4+PAGE*32+col%PAGE)
++        a=tl.maximum(tl.dot(k,tl.trans(q4)),0.)*w4[None,:]
++        v=tl.maximum(tl.dot(k,tl.trans(q2)),0.)*w2[None,:]
++        y4=tl.sum(tl.reshape(a,(64,4,32)),axis=2)*sc[:,None]
++        y2=tl.sum(tl.reshape(v,(64,2,32)),axis=2)*sc[:,None]
++        tl.store(O+col[:,None]+(row+tl.arange(0,4)[None,:])*so,y4,mask=col[:,None]<e4[None,:])
++        tl.store(O+col[:,None]+(row+4+tl.arange(0,2)[None,:])*so,y2,mask=col[:,None]<e2[None,:])
++
++def run6(q,kv,w,c,t,out,splits,warps,stages=2):
++    b,n,h,d=q.shape
++    assert (n,h,d)==(6,32,128) and kv.shape[1]%64==0 and c.numel() in (b,b*n)
++    _six[(b,splits)](q,kv.view(q.dtype),kv.view(torch.float32),w,c,t,out,
++        *q.stride()[:3],kv.stride(0),w.stride(0),t.stride(0),out.stride(0),
++        out.shape[1],kv.shape[1],splits,c.numel()==b*n,num_warps=warps,num_stages=stages)
++    return out
+--- /dev/null
++++ b/hcu_vllm_das/mqa_edges.py
+@@ -0,0 +1,38 @@
++"""Restore two-row pipeline tails when the six rows span different pages."""
++import torch
++import triton
++import triton.language as tl
++from hcu_vllm_das.mqa_group import grouped
++from .mqa6 import run6
++
++
++@triton.jit
++def _edges(Q,K,S,W,C,T,O,sqb,sqn,sqh,sk,sw,st,so,
++           MAXLEN:tl.constexpr,PAGE:tl.constexpr,PER_ROW:tl.constexpr):
++    row=tl.program_id(0)*2
++    b=row//6
++    if PER_ROW:
++        ix=tl.arange(0,8)
++        ends=tl.load(C+6*b+ix,ix<6,other=0)
++        last=tl.max(ends,0)
++        pair=tl.maximum(tl.load(C+row),tl.load(C+row+1))
++    else:
++        last=tl.load(C+b)
++        pair=last-4+row%6
++    first=tl.program_id(1)*64
++    # Pipelining changes FP32 reduction order on the last tile. Re-run only
++    # the partitions where sharing key loads changed the number of iterations.
++    limit=tl.minimum(tl.maximum(last,0),MAXLEN)
++    end=tl.minimum(tl.maximum(pair,0),MAXLEN)
++    if first<end and (limit-first+8191)//8192 != (end-first+8191)//8192:
++        grouped(Q,K,S,W,C,T,O,sqb,sqn,sqh,sk,sw,st,so,
++                MAXLEN,PAGE,6,2,64,128,PER_ROW)
++
++
++def exact6(q,kv,w,c,t,out):
++    b=q.shape[0]
++    run6(q,kv,w,c,t,out,128,4)
++    _edges[(b*3,128)](q,kv.view(q.dtype),kv.view(torch.float32),w,c,t,out,
++        *q.stride()[:3],kv.stride(0),w.stride(0),t.stride(0),out.stride(0),
++        out.shape[1],kv.shape[1],c.numel()==b*6,num_warps=4,num_stages=2)
++    return out
+--- /dev/null
++++ b/hcu_vllm_das/mqa_group.py
+@@ -0,0 +1,59 @@
++"""Share paged index key loads among successive speculative queries."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def grouped(Q,K,S,W,C,T,O, sqb,sqn,sqh,sk,sw,st,so,
++            MAXLEN:tl.constexpr,PAGE:tl.constexpr,N:tl.constexpr,
++            G:tl.constexpr,BLOCK:tl.constexpr,SPLIT:tl.constexpr,PER_ROW:tl.constexpr):
++    row=tl.program_id(0)*G
++    b=row//N
++    n=row%N
++    if PER_ROW:
++        end=tl.load(C+row+tl.arange(0,G))
++    else:
++        end=tl.load(C+b)-N+n+1+tl.arange(0,G)
++    end=tl.minimum(tl.maximum(end,0),MAXLEN)
++    limit=tl.max(end,0)
++    h=tl.arange(0,G*32)
++    d=tl.arange(0,128)
++    q=tl.load(Q+b*sqb+(n+h[:,None]//32)*sqn+h[:,None]%32*sqh+d[None,:])
++    w=tl.load(W+(row+h//32)*sw+h%32).to(tl.float32)
++    for i in tl.range(tl.program_id(1)*BLOCK,limit,SPLIT*BLOCK):
++        col=i+tl.arange(0,BLOCK)
++        page=tl.load(T+b*st+i//PAGE).to(tl.int64)
++        base=page*sk
++        k=tl.load(K+base+col[:,None]%PAGE*128+d[None,:])
++        sc=tl.load(S+base//4+PAGE*32+col%PAGE)
++        logits=tl.maximum(tl.dot(k,tl.trans(q)),0.)*w[None,:]
++        y=tl.sum(tl.reshape(logits,(BLOCK,G,32)),axis=2)*sc[:,None]
++        tl.store(O+col[:,None]+(row+tl.arange(0,G)[None,:])*so,y,mask=col[:,None]<end[None,:])
++
++def run(q,kv,w,c,t,out,g,block,splits,warps,stages):
++    b,n,h,d=q.shape
++    assert h==32 and d==128 and n%g==0 and kv.shape[1]%block==0
++    assert t.shape[1]*kv.shape[1]>=out.shape[1]
++    grouped[(b*n//g,splits)](q,kv.view(q.dtype),kv.view(torch.float32),w,c,t,out,
++        *q.stride()[:3],kv.stride(0),w.stride(0),t.stride(0),out.stride(0),
++        out.shape[1],kv.shape[1],n,g,block,splits,c.numel()==b*n,
++        num_warps=warps,num_stages=stages)
++    return out
++
++def paged(q,kv,w,c,t,length,**kw):
++    from vllm.v1.attention.ops.rocm_aiter_mla_sparse import rocm_fp8_paged_mqa_logits_triton
++    from vllm.v1.worker.workspace import current_workspace_manager
++    from vllm.logger import init_logger
++    b,n,h,d=q.shape
++    if (n!=6 or (h,d)!=(32,128) or kv.shape[1]%64 or kv.element_size()!=1
++        or not kv.is_contiguous() or t.shape[1]*kv.shape[1]<length or t.stride(1)!=1
++        or q.stride(-1)!=1 or c.numel() not in (b,b*n) or w.stride(-1)!=1):
++        if n==6: init_logger("vllm.hy4.mqa").info_once(f"HY4 MQA fallback {q.shape} {kv.shape} {kv.stride()} {w.stride()} {c.shape} {t.shape} {length}")
++        return rocm_fp8_paged_mqa_logits_triton(q,kv,w,c,t,length)
++    init_logger('vllm.hy4.mqa').info_once('HY4 grouped index MQA active')
++    out,=current_workspace_manager().get_simultaneous(((b*n,length),torch.float32))
++    if b in (3, 4, 5, 6):
++        from .mqa_edges import exact6
++        init_logger('vllm.hy4.mqa').info_once(f'HY4 K5 exact6 active b={b}')
++        return exact6(q,kv,w,c.contiguous(),t,out)
++    return run(q,kv,w,c.contiguous(),t,out,2,64,128,4,2)
+--- /dev/null
++++ b/hcu_vllm_das/pair_rms.py
+@@ -0,0 +1,26 @@
++"""Fixed 2048 + 512 RMSNorm with Q activation quantization for gfx938."""
++import ctypes
++from functools import cache
++from pathlib import Path
++import torch
++
++@cache
++def _apply():
++    fn=ctypes.CDLL(str((Path(__file__).resolve().parents[2] if __package__ else Path(__file__).resolve().parent)/'libpair_rms.so')).apply
++    fn.argtypes=[ctypes.c_void_p]*7+[ctypes.c_int]*2+[ctypes.c_void_p]
++    fn.restype=ctypes.c_int
++    return fn
++
++def pair(x,wq,wk):
++    rows=x.shape[0]
++    assert x.shape==(rows,2624) and x.stride(1)==1 and x.stride(0)%8==0
++    assert wq.shape==(2048,) and wk.shape==(512,) and wq.is_contiguous() and wk.is_contiguous()
++    assert all(a.dtype==torch.bfloat16 and a.device==x.device and a.data_ptr()%16==0 for a in (x,wq,wk))
++    q=x.new_empty((rows,2048))
++    k=x.new_empty((rows,512))
++    data=torch.empty_like(q,dtype=torch.int8)
++    s=q.new_empty((rows,1),dtype=torch.float32)
++    err=_apply()(*(a.data_ptr() for a in (x,wq,wk,q,k,data,s)),rows,x.stride(0),torch.cuda.current_stream(x.device).cuda_stream)
++    if err:
++        raise RuntimeError(f'pair_rms error {err}')
++    return q,k,data,s
+--- a/hcu_vllm_das/quantization/ct_w4a8.py
++++ b/hcu_vllm_das/quantization/ct_w4a8.py
+@@ -19,6 +19,10 @@
+     p, actual = config.parallel_config, moe.moe_parallel_config
+     errors=[]
+     for name in ('tensor_parallel_size','pipeline_parallel_size','decode_context_parallel_size'):
++        if (name == 'tensor_parallel_size' and p.tensor_parallel_size == 2
++                and p.data_parallel_size == 8 and actual.ep_size == 16 and actual.sp_size == 2
++                and p.prefill_context_parallel_size == 1 and actual.all2all_backend == 'deepep_low_latency'):
++            continue
+         if getattr(p,name) != 1: errors.append(name+' must be 1')
+     if config.lora_config is not None or p.enable_eplb or p.enable_elastic_ep:
+         errors.append('LoRA/EPLB/Elastic EP are outside the packed ownership contract')
+@@ -45,7 +49,7 @@
+         errors.append('actual expert parallel ownership is required')
+     from hcu_vllm_das.pcp_dspark_draft import moe_pcp_size
+     expected_pcp = moe_pcp_size(config)
+-    if actual.tp_size != 1 or actual.dp_size != p.data_parallel_size or actual.pcp_size != expected_pcp or actual.ep_size != actual.dp_size*actual.pcp_size:
++    if actual.tp_size != 1 or actual.dp_size != p.data_parallel_size or actual.pcp_size != expected_pcp or actual.ep_size != actual.dp_size*actual.pcp_size*p.tensor_parallel_size:
+         errors.append(
+             'MoE TP/DP/PCP/EP membership mismatch: '
+             f'configured={(p.tensor_parallel_size, p.data_parallel_size, p.prefill_context_parallel_size)}, '
+--- /dev/null
++++ b/hcu_vllm_das/ragged.py
+@@ -0,0 +1,20 @@
++"""Use the DTK exact top-k on HY4's long-context decode rows."""
++from functools import cache
++import torch
++from lightop.fuse_topk_transform import topk_transform_ragged_v2
++from vllm.model_executor.layers.indexer_topk import get_indexer_topk
++
++@cache
++def selector(backend):
++    base=get_indexer_topk(backend)
++    def select(logits, seq_lens, next_n, indices, k, max_seq_len):
++        rows,width=logits.shape
++        if (k!=2048 or width<2048 or logits.dtype!=torch.float32
++                or logits.stride(1)!=1 or logits.stride(0)<width
++                or not indices.is_contiguous() or indices.dtype!=torch.int32):
++            return base(logits,seq_lens,next_n,indices,k,max_seq_len)
++        ends=base._row_ends(seq_lens,next_n,rows).contiguous()
++        from vllm.logger import init_logger
++        init_logger('vllm.hy4.topk').info_once('HY4 DTK ragged Top2048 active')
++        topk_transform_ragged_v2(logits,ends,out_offsets=torch.zeros_like(ends),out_indices=indices)
++    return select
+--- /dev/null
++++ b/hcu_vllm_das/split_mla.py
+@@ -0,0 +1,45 @@
++"""Split the existing 2048 selected keys, then merge the BF16 partials in FP32."""
++import torch
++import triton
++import triton.language as tl
++
++@triton.jit
++def _merge(V, M, L, S, O, OM, OL, PARTS: tl.constexpr, SINK: tl.constexpr):
++    row = tl.program_id(0)
++    head = tl.program_id(1)
++    i = (row * PARTS + tl.arange(0, PARTS)) * 32 + head
++    m = tl.load(M + i)
++    x = tl.where(m == -float('inf'), -float('inf'), tl.load(L + i))
++    peak = tl.max(x, 0)
++    if SINK:
++        sink = tl.load(S + head)
++        peak = tl.maximum(peak, sink)
++    peak = tl.where(peak == -float('inf'), 0., peak)
++    w = tl.exp(x - peak)
++    z = tl.sum(w, 0)
++    j = row * 32 + head
++    tl.store(OM + j, tl.max(m, 0))
++    tl.store(OL + j, tl.where(z > 0, peak + tl.log(z), float('inf')))
++    if SINK:
++        z += tl.exp(sink - peak)
++    cols = tl.arange(0, 512)
++    v = tl.load(V + i[:, None] * 512 + cols[None, :]).to(tl.float32)
++    y = tl.sum(tl.where(w[:, None] > 0, v * w[:, None], 0.), 0)
++    tl.store(O + j * 512 + cols, tl.where(z > 0, y / z, 0.))
++
++def split(q, kv, ids, scale, sink, length, out, parts):
++    from flash_mla import flash_mla_sparse_fwd
++    rows = q.shape[0]
++    width = 2048 // parts
++    if length is not None:
++        idx = torch.arange(2048, device=q.device, dtype=torch.int32)
++        ids = ids.masked_fill(idx >= length.view(-1, 1, 1), -1)
++    v, m, l = flash_mla_sparse_fwd(q.repeat_interleave(parts, 0), kv,
++                                  ids.reshape(rows * parts, 1, width), scale, 512)
++    assert v.is_contiguous() and m.is_contiguous() and l.is_contiguous()
++    if out is None:
++        out = v.new_empty((rows,64,512))
++    assert out.is_contiguous() and out.shape == (rows,64,512)
++    om, ol = m.new_empty(rows,64), l.new_empty(rows,64)
++    _merge[(rows,64)](v,m,l,sink,out,om,ol,parts,sink is not None,num_warps=2)
++    return out, om, ol
+--- a/vllm/distributed/device_communicators/cuda_communicator.py
++++ b/vllm/distributed/device_communicators/cuda_communicator.py
+@@ -118,6 +118,12 @@
+         self.fi_ar_comm: FlashInferAllReduce | None = None
+         self.fi_pcie_ipc_ar_comm: FlashInferPcieIpcAllReduce | None = None
+         self.aiter_ar_comm: AiterCustomAllreduce | None = None
++        self.hy4_tp2 = None
++        if self.world_size == 2 and unique_name.startswith("tp:"):
++            self.hy4_tp2 = AiterCustomAllreduce(
++                group=self.cpu_group, device=self.device, max_size=16 * 1024**2,
++                register_graph_buffers=False,
++            )
+         self.use_aiter_ag_rs: bool = False
+ 
+         # cuMem graph buffers cannot be IPC-registered; capture copies them instead.
+@@ -458,6 +464,15 @@
+         return ca_comm.custom_reduce_scatter(input_.contiguous())
+ 
+     def all_gather(self, input_: torch.Tensor, dim: int = -1) -> torch.Tensor:
++        tp = self.hy4_tp2
++        if (tp is not None and not tp.disabled and dim == 0
++                and input_.device == self.device and input_.is_contiguous()
++                and ((input_.shape in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144)) and input_.dtype == torch.bfloat16)
++                     or (input_.shape in ((24, 2048), (27, 2048), (30, 2048), (33, 2048), (36, 2048)) and input_.dtype == torch.int32))):
++            output = tp.custom_all_gather(input_)
++            if output is not None:
++                logger.info_once(f"HY4 K5 AITER gather active {input_.shape}")
++                return output
+         # Route uniform dim-0 all-gathers through NVLS symmetric memory when
+         # enabled (mirrors reduce_scatter); otherwise fall back to the
+         # PyNccl/base-class all-gather. Sequence parallelism's
+@@ -501,6 +516,15 @@
+             # Convert negative dim to positive.
+             dim += input_.dim()
+ 
++        tp = self.hy4_tp2
++        if (tp is not None and not tp.disabled and dim == 0
++                and not envs.VLLM_BATCH_INVARIANT and input_.device == self.device
++                and input_.shape in ((48, 6144), (54, 6144), (60, 6144), (66, 6144), (72, 6144)) and input_.dtype == torch.bfloat16
++                and input_.is_contiguous() and tp.should_custom_rs(input_, dim=0)):
++            logger.info_once("HY4 K5 AITER scatter active")
++            output = input_.new_empty((input_.shape[0] // 2, 6144))
++            tp.custom_reduce_scatter(input_, output)
++            return output
+         # Note: This will produce an incorrect answer if we don't make
+         # the input_tensor contiguous. Possible bug in reduce_scatter_tensor?
+         input_tensor = input_.movedim(0, dim).contiguous()
+@@ -804,6 +828,9 @@
+             raise ValueError("No PyNCCL communicator found")
+ 
+     def destroy(self):
++        if self.hy4_tp2 is not None:
++            self.hy4_tp2.close()
++            self.hy4_tp2 = None
+         if self.pynccl_comm is not None:
+             self.pynccl_comm.destroy()
+             self.pynccl_comm = None
+--- /dev/null
++++ b/vllm/model_executor/layers/attention/hy4_q44.py
+@@ -0,0 +1,54 @@
++import torch
++import triton
++import triton.language as tl
++@triton.jit
++def _bmm(A, W, Y, M: tl.constexpr, N: tl.constexpr, K: tl.constexpr,
++         AM: tl.constexpr, AH: tl.constexpr, WK: tl.constexpr, WN: tl.constexpr,
++         BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
++    head = tl.program_id(2)
++    cols = tl.program_id(0) * BN + tl.arange(0, BN)
++    rows = tl.program_id(1) * BM + tl.arange(0, BM)
++    inner = tl.arange(0, BK)
++    acc = tl.full((BM, BN), 0., tl.float32)
++    for i in range(0, K, BK):
++        a = tl.load(A + head * AH + rows[:, None] * AM + i + inner[None, :],
++                    mask=rows[:, None] < M, other=0.)
++        w = tl.load(W + head * K * N + (i + inner[:, None]) * WK + cols[None, :] * WN)
++        acc = tl.dot(a, w, acc)
++    tl.store(Y + (head + rows[:, None] * 32) * N + cols[None, :], acc,
++             mask=rows[:, None] < M)
++
++
++def run(a, w, y, bm, bn, bk, warps, stages):
++    _, m, k = a.shape
++    n = w.shape[2]
++    _bmm[(n // bn, triton.cdiv(m, bm), 32)](
++        a, w, y, m, n, k, a.stride(1), a.stride(0), w.stride(1), w.stride(2),
++        bm, bn, bk, num_warps=warps, num_stages=stages)
++    return y
++
++
++
++_checked = False
++
++
++def query(a, w, out):
++    global _checked
++    if not (a.shape[1] in (36, 42, 48, 54, 60, 66, 72, 78, 84) and a.shape == (32, a.shape[1], 192) and w.shape == (32, 192, 512)
++            and out.shape == (32, a.shape[1], 512) and a.is_cuda
++            and a.dtype == w.dtype == out.dtype == torch.bfloat16
++            and a.stride() == (256, 8192, 1) and w.stride() == (98304, 1, 192)
++            and out.stride() == (512, 16384, 1)):
++        return torch.bmm(a, w, out=out)
++    run(a, w, out, 64, 128, 64, 4, 1)
++    if not _checked:
++        if not torch.cuda.is_current_stream_capturing():
++            ref = torch.empty_like(out)
++            torch.bmm(a, w, out=ref)
++            if not torch.equal(ref, out):
++                raise RuntimeError('HY4 query BMM mismatch')
++            print('HY4 Q44 verified', flush=True)
++        else:
++            print('HY4 Q44 captured', flush=True)
++        _checked = True
++    return out
+--- a/vllm/model_executor/layers/attention/mla_attention.py
++++ b/vllm/model_executor/layers/attention/mla_attention.py
+@@ -1036,6 +1036,7 @@
+                 qrep_decode = False
+             mqa_output_slice = output[:num_mqa_tokens]
+ 
++            packed_q = None
+             mqa_q_nope, mqa_q_pe = mqa_q.split(
+                 [self.qk_nope_head_dim, self.qk_rope_head_dim], dim=-1
+             )
+@@ -1101,8 +1102,27 @@
+                     # token-major (B, N, L) buffer so the MQA query is already
+                     # contiguous; a NoPE model (qk_rope_head_dim == 0) then
+                     # needs no concat at all.
+-                    mqa_ql_nope = mqa_q_nope.new_empty((B, N, L))
+-                    torch.bmm(mqa_q_nope, W_UK_T, out=mqa_ql_nope.transpose(0, 1))
++                    cfg = {72: (64, 128, 4), 48: (64, 64, 4), 54: (32, 64, 2), 60: (64, 64, 4), 66: (64, 128, 4)}.get(B)
++                    if (cfg and not fp8_attention and not qrep_decode
++                            and self.impl.is_sparse and self.impl.dcp_world_size == 1):
++                        from .qpack72 import pack
++                        early = getattr(self, "_hy4_early_q", None)
++                        if early is not None and early.shape == (B, N, 576):
++                            if not torch.cuda.is_current_stream_capturing():
++                                ref = pack(mqa_q_nope, W_UK_T, mqa_q_pe, *cfg)
++                                if ref is None or not early.equal(ref):
++                                    raise RuntimeError("HY4 early Q mismatch")
++                                logger.info_once(f"HY4 early Q verified {B}")
++                            packed_q = early
++                        else:
++                            packed_q = pack(mqa_q_nope, W_UK_T, mqa_q_pe, *cfg)
++                    if packed_q is None:
++                        mqa_ql_nope = mqa_q_nope.new_empty((B, N, L))
++                        from .hy4_q44 import query
++                        query(mqa_q_nope, W_UK_T, out=mqa_ql_nope.transpose(0, 1))
++                    else:
++                        logger.info_once("HY4 K5 qpack72 active")
++                        mqa_ql_nope = packed_q[..., :512]
+ 
+             if fp8_attention and self.impl.supports_quant_query_input:
+                 assert mqa_ql_nope.shape[0] == mqa_q_pe.shape[0]
+@@ -1111,7 +1131,7 @@
+                     mqa_ql_nope, mqa_q_pe, self._q_scale
+                 )
+             else:
+-                mqa_q = (mqa_ql_nope, mqa_q_pe)
++                mqa_q = packed_q if packed_q is not None else (mqa_ql_nope, mqa_q_pe)
+             # concatenate nope + pe -> (B, N, L + P) (fp8 op above may have fused)
+             if self.impl.dcp_world_size > 1:
+                 assert self.dcp_manager is not None
+@@ -1344,9 +1364,9 @@
+                 )
+         else:
+             # Convert from (L, N, V) to (N, L, V)
+-            replace_parameter(self, "W_UV", W_UV.transpose(0, 1))
++            replace_parameter(self, "W_UV", W_UV.transpose(0, 1).contiguous())
+             # Convert from (L, N, P) to (N, P, L)
+-            replace_parameter(self, "W_UK_T", W_UK.permute(1, 2, 0))
++            replace_parameter(self, "W_UK_T", W_UK.permute(1, 0, 2).contiguous().transpose(1, 2))
+             if self.dcp_q_replicate:
+                 replace_parameter(
+                     self,
+@@ -1432,7 +1452,9 @@
+             )
+         else:
+             # Multiply + Transpose (N, B, L) x (N, L, V)->(N, B, V)->(B, N, V)
+-            torch.bmm(x, self.W_UV, out=out.transpose(0, 1))
++            from .value72 import try_project
++            if not try_project(x, self.W_UV, out):
++                torch.bmm(x, self.W_UV, out=out.transpose(0, 1))
+ 
+ 
+ def unified_mla_kv_cache_update(
+--- /dev/null
++++ b/vllm/model_executor/layers/attention/qpack72.py
+@@ -0,0 +1,39 @@
++"""Project the NoPE channels and write the unchanged 64 RoPE channels in one launch."""
++import torch
++import triton
++import triton.language as tl
++
++
++@triton.jit
++def _pack(A, W, PE, Y, M: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr):
++    h = tl.program_id(2)
++    block = tl.program_id(0)
++    col = block * BN + tl.arange(0, BN)
++    row = tl.program_id(1) * BM + tl.arange(0, BM)
++    k = tl.arange(0, 64)
++    acc = tl.full((BM, BN), 0., tl.float32)
++    for i in range(0, 192, 64):
++        x = tl.load(A + h * 256 + row[:, None] * 8192 + i + k[None, :],
++                    mask=row[:, None] < M, other=0.)
++        w = tl.load(W + h * 98304 + i + k[:, None] + col[None, :] * 192)
++        acc = tl.dot(x, w, acc)
++    offset = (h + row[:, None] * 32) * 576
++    tl.store(Y + offset + col[None, :], acc, mask=row[:, None] < M)
++    if block == 0:
++        pe = tl.load(PE + h * 256 + row[:, None] * 8192 + k[None, :],
++                     mask=row[:, None] < M, other=0.)
++        tl.store(Y + offset + 512 + k[None, :], pe, mask=row[:, None] < M)
++
++
++def pack(a, w, pe, bm, bn, warps):
++    m = a.shape[1]
++    if not (a.shape == (32, m, 192) and w.shape == (32, 192, 512)
++            and pe.shape == (m, 32, 64) and a.is_cuda and a.device == w.device == pe.device
++            and a.dtype == w.dtype == pe.dtype == torch.bfloat16
++            and a.stride() == (256, 8192, 1) and w.stride() == (98304, 1, 192)
++            and pe.stride() == (8192, 256, 1)):
++        return None
++    y = a.new_empty((m, 32, 576))
++    _pack[(512 // bn, triton.cdiv(m, bm), 32)](
++        a, w, pe, y, m, bm, bn, num_warps=warps, num_stages=1)
++    return y
+--- /dev/null
++++ b/vllm/model_executor/layers/attention/value72.py
+@@ -0,0 +1,56 @@
++"""Token-major value projection with explicit accumulator order."""
++import torch
++import triton
++
++_seen=set()
++import triton.language as tl
++
++@triton.jit
++def _project(A,W,Y,M:tl.constexpr,BM:tl.constexpr,BN:tl.constexpr,BK:tl.constexpr,
++             SPLITS:tl.constexpr,INTERLEAVE:tl.constexpr):
++    h=tl.program_id(2)
++    row=tl.program_id(1)*BM+tl.arange(0,BM)
++    col=tl.program_id(0)*BN+tl.arange(0,BN)
++    total=tl.full((BM,BN),0.,tl.float32)
++    for part in tl.static_range(SPLITS):
++        acc=tl.full((BM,BN),0.,tl.float32)
++        for step in range(0,512//SPLITS,BK):
++            if INTERLEAVE:
++                k=part*BK+step*SPLITS+tl.arange(0,BK)
++            else:
++                k=part*(512//SPLITS)+step+tl.arange(0,BK)
++            x=tl.load(A+(row[:,None]*32+h)*512+k[None,:],mask=row[:,None]<M,other=0.)
++            w=tl.load(W+(h*512+k[:,None])*256+col[None,:])
++            acc=tl.dot(x,w,acc)
++        total+=acc
++    tl.store(Y+(row[:,None]*32+h)*256+col[None,:],total,mask=row[:,None]<M)
++
++
++def project(x,w,y,bm,bn,bk,splits,interleave,warps,stages):
++    m=x.shape[1]
++    assert x.shape==(32,m,512) and w.shape==(32,512,256) and y.shape==(m,32,256)
++    assert x.stride()==(512,16384,1) and w.is_contiguous() and y.is_contiguous()
++    _project[(256//bn,triton.cdiv(m,bm),32)](x,w,y,m,bm,bn,bk,splits,interleave,
++                                              num_warps=warps,num_stages=stages)
++    return y
++
++
++def try_project(x, w, out):
++    m=x.shape[1]
++    if not (m in (54,60,66,72) and x.shape==(32,m,512)
++            and w.shape==(32,512,256) and out.shape==(m,32,256)
++            and x.stride()==(512,16384,1) and w.is_contiguous() and out.is_contiguous()
++            and x.is_cuda and x.dtype==w.dtype==out.dtype==torch.bfloat16):
++        return False
++    cfg=(32,64,64,1,False,2,2) if m<=60 else (32,128,64,1,False,4,2)
++    project(x,w,out,*cfg)
++    if m not in _seen:
++        if torch.cuda.is_current_stream_capturing():
++            print('HY4 V projection captured',m,flush=True)
++        else:
++            ref=torch.empty_like(out)
++            torch.bmm(x,w,out=ref.transpose(0,1))
++            assert torch.equal(out,ref)
++            print('HY4 V projection verified',m,flush=True)
++        _seen.add(m)
++    return True
+--- a/vllm/model_executor/layers/fused_moe/layer.py
++++ b/vllm/model_executor/layers/fused_moe/layer.py
+@@ -301,6 +301,28 @@
+         rocm_aiter_enabled=rocm_aiter_ops.is_fused_moe_enabled() and is_act_and_mul,
+     )
+ 
++    if global_num_experts == 256:
++        import json, os, re
++        from pathlib import Path
++        match = re.search(r"(?:^|\.)layers\.([0-9]+)\.", prefix)
++        assert match is not None, prefix
++        layer_idx = int(match[1])
++        manager = expert_map_manager
++        assert manager.ep_size == 16 and manager.local_num_experts == 16
++        assert not vllm_config.parallel_config.enable_ep_weight_filter
++        assert manager.expert_mask is None and 1 <= layer_idx <= 77
++        order = json.loads(Path(os.environ.get("D_MAP", "balance.json")).read_text())[layer_idx-1]
++        assert sorted(order) == list(range(256))
++        physical = torch.tensor(order, dtype=torch.long, device=manager.expert_map.device)
++        logical = physical.argsort()
++        start = 16 * manager.ep_rank
++        local = physical[start:start+16]
++        manager.expert_map.fill_(-1)
++        manager.expert_map[local] = torch.arange(16, device=local.device, dtype=manager.expert_map.dtype)
++        manager.hy4_slots = torch.cat([logical, logical.new_full((1,), -1)])
++        if layer_idx == 1:
++            print("HY4 placement loaded", prefix, manager.ep_rank, order[start:start+16], flush=True)
++
+     # TODO(bnell): we should not have to create a router if the kernel is
+     # monolithic.
+     if router is None:
+--- a/vllm/model_executor/layers/fused_moe/modular_kernel.py
++++ b/vllm/model_executor/layers/fused_moe/modular_kernel.py
+@@ -1241,6 +1241,8 @@
+         global_num_experts: int,
+         expert_map: torch.Tensor | None,
+         apply_router_weight_on_input: bool,
++        shared_experts=None,
++        shared_input=None,
+     ) -> tuple[
+         torch.Tensor,
+         torch.Tensor | None,
+@@ -1276,6 +1278,10 @@
+         else:
+             # Overlap shared expert compute with all2all dispatch.
+             dbo_maybe_run_recv_hook()
++            split = (not dbo_enabled() and shared_experts is not None
++                     and global_num_experts == 256
++                     and type(self.prepare_finalize).__name__ == "HcuCTLLPrepareAndFinalize"
++                     and shared_experts.check_hy4_gate(shared_input))
+             prepare_ret = self.prepare_finalize.prepare_async(
+                 hidden_states,
+                 topk_weights,
+@@ -1302,6 +1308,8 @@
+                     dbo_register_recv_hook(hook)
+                     dbo_yield()
+                 else:
++                    if split:
++                        shared_experts.start_hy4_gate(shared_input)
+                     hook()
+ 
+             (
+@@ -1485,6 +1493,14 @@
+                     hook()
+ 
+             receiver()
++            if getattr(shared_experts, "_split_checked", False):
++                assert shared_experts._split_gate is None
++                if (shared_experts_input is not None and shared_experts_input.shape in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144))
++                        and not torch.cuda.is_current_stream_capturing()):
++                    expected = shared_experts._layer(shared_experts_input)
++                    if not torch.equal(shared_experts._output[0], expected):
++                        raise RuntimeError("HY4 interleaved shared projection mismatch")
++                    logger.info_once("HY4 K5 shared gate verified after combine")
+ 
+         return output
+ 
+@@ -1551,6 +1567,8 @@
+             global_num_experts,
+             expert_map,
+             apply_router_weight_on_input,
++            shared_experts,
++            shared_experts_input,
+         )
+ 
+         # Stash the original unquantized hidden states on the LoRA context
+--- a/vllm/model_executor/layers/fused_moe/runner/shared_experts.py
++++ b/vllm/model_executor/layers/fused_moe/runner/shared_experts.py
+@@ -54,6 +54,8 @@
+         self.enable_dbo = enable_dbo
+         self._output: list[torch.Tensor | None] = [None, None]
+         self._layer = layer
++        self._split_gate = None
++        self._split_checked = False
+         self._moe_config = moe_config
+ 
+         self._mk_can_overlap_shared_experts = mk_can_overlap_shared_experts
+@@ -138,6 +140,36 @@
+             return SharedExpertsOrder.MULTI_STREAM_OVERLAPPED
+         else:
+             return SharedExpertsOrder.NO_OVERLAP
++
++    def check_hy4_gate(self, x):
++        layer = self._layer
++        if (self.enable_dbo or x is None or x.shape not in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144))
++                or x.dtype != torch.bfloat16 or type(layer).__name__ != "HYV4FeedForward"
++                or layer.gate_up_proj.tp_size != 1 or layer.down_proj.tp_size != 1
++                or layer.down_proj.reduce_results
++                or self._determine_shared_experts_order(x) != SharedExpertsOrder.MK_INTERNAL_OVERLAPPED):
++            return
++        if not self._split_checked:
++            if torch.cuda.is_current_stream_capturing():
++                return
++            # Use this layer's own weights and the adapter's fused activation.
++            test = torch.arange(x.numel(), device=x.device).view_as(x)
++            test = ((test % 127 - 63) / 64.).to(x.dtype)
++            expected = layer(test).clone()
++            gate, _ = layer.gate_up_proj(test)
++            actual, _ = layer.down_proj(layer.act_fn(gate))
++            if not torch.equal(actual, expected):
++                raise RuntimeError("HY4 shared gate mismatch")
++            self._split_checked = True
++            logger.info_once("HY4 K5 shared projection verified")
++        return True
++
++    def start_hy4_gate(self, x):
++        layer = self._layer
++        assert self._split_gate is None
++        self._split_gate, _ = layer.gate_up_proj(x)
++        if torch.cuda.is_current_stream_capturing():
++            logger.info_once("HY4 K5 shared gate in dispatch capture")
+ 
+     def maybe_forward_async(self, shared_experts_input: torch.Tensor) -> bool:
+         """Enqueue shared experts on the aux stream without waiting for them.
+@@ -188,6 +220,11 @@
+ 
+         assert self._output[self._output_idx] is None
+ 
+-        self._output[self._output_idx] = self._layer(shared_experts_input)
++        if self._split_gate is None:
++            self._output[self._output_idx] = self._layer(shared_experts_input)
++        else:
++            assert order == SharedExpertsOrder.MK_INTERNAL_OVERLAPPED
++            gate, self._split_gate = self._split_gate, None
++            self._output[self._output_idx], _ = self._layer.down_proj(self._layer.act_fn(gate))
+ 
+         assert self._output[self._output_idx] is not None
+--- /dev/null
++++ b/vllm/model_executor/layers/hy4_head.py
+@@ -0,0 +1,52 @@
++import torch
++import triton
++import triton.language as tl
++
++
++@triton.jit
++def _project(A, W, Y, M: tl.constexpr, N: tl.constexpr, K: tl.constexpr,
++             BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
++    rows = tl.program_id(1) * BM + tl.arange(0, BM)
++    cols = tl.program_id(0) * BN + tl.arange(0, BN)
++    lanes = tl.arange(0, BK)
++    acc = tl.full((BM, BN), 0., tl.float32)
++    for offset in range(0, K, BK):
++        a = tl.load(A + rows[:, None] * K + offset + lanes[None, :],
++                    mask=rows[:, None] < M, other=0.)
++        w = tl.load(W + cols[:, None] * K + offset + lanes[None, :])
++        acc = tl.dot(a, tl.trans(w), acc)
++    tl.store(Y + rows[:, None] * N + cols[None, :], acc, mask=rows[:, None] < M)
++
++
++def project(a, w, bm, bn, bk, warps, stages):
++    m, k = a.shape
++    n = w.shape[0]
++    assert n % bn == k % bk == 0 and a.is_contiguous() and w.is_contiguous()
++    y = torch.empty((m, n), device=a.device, dtype=torch.float32)
++    _project[(n // bn, triton.cdiv(m, bm))](a, w, y, m, n, k, bm, bn, bk,
++                                             num_warps=warps, num_stages=stages)
++    return y
++
++
++
++_seen = set()
++
++
++def apply(a, w):
++    m = a.shape[0]
++    use = (m in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 36, 42, 48, 54, 60, 66, 72, 78, 84) and a.shape[1] == 6144 and w.shape == (60416, 6144)
++           and a.dtype == w.dtype == torch.bfloat16 and a.is_cuda
++           and a.is_contiguous() and w.is_contiguous())
++    if not use:
++        return torch.mm(a, w.t(), out_dtype=torch.float32)
++    y = project(a, w, 16 if m <= 16 else 64, 64, 128, 2, 1)
++    if m not in _seen:
++        if not torch.cuda.is_current_stream_capturing():
++            ref = torch.mm(a, w.t(), out_dtype=torch.float32)
++            if not torch.equal(y, ref):
++                raise RuntimeError("HY4 projection mismatch")
++            print("HY4 lm44 verified", m, flush=True)
++        else:
++            print("HY4 lm44 captured", m, flush=True)
++        _seen.add(m)
++    return y
+--- a/vllm/model_executor/layers/logits_processor.py
++++ b/vllm/model_executor/layers/logits_processor.py
+@@ -167,7 +167,8 @@
+             # implemented for CUDA and ROCm (the latter via the non-Lt GEMM
+             # path); other platforms fall back to the cast path below.
+             flat = hidden_states.reshape(-1, hidden_states.shape[-1])
+-            logits = torch.mm(flat, lm_head.weight.t(), out_dtype=self.head_dtype)
++            from .hy4_head import apply
++            logits = apply(flat, lm_head.weight)
+             if embedding_bias is not None:
+                 logits = logits + embedding_bias.to(self.head_dtype)
+             return logits.reshape(*hidden_states.shape[:-1], -1)
+--- a/vllm/model_executor/layers/sparse_attn_indexer.py
++++ b/vllm/model_executor/layers/sparse_attn_indexer.py
+@@ -850,6 +850,16 @@
+         next_n = padded_q_quant_decode_tokens.shape[1]
+         num_padded_tokens = batch_size * next_n
+         seq_lens = decode_metadata.seq_lens[:batch_size]
++        from vllm.distributed import (get_tensor_model_parallel_rank,
++                                      get_tensor_model_parallel_world_size,
++                                      tensor_model_parallel_all_gather)
++        # TP ranks hold identical indexer Q/K. Shard only uniform, unpadded
++        # speculative batches and gather the selected indices before attention.
++        shard_index = (not needs_padded_path and not use_fp4_cache
++                       and dcp_world_size == 1 and candidate_blocks is None
++                       and batch_size >= 2 and (batch_size % 2 == 0 or batch_size >= 5) and next_n == 6
++                       and decode_metadata.indices is None and num_decode_tokens == num_padded_tokens
++                       and get_tensor_model_parallel_world_size() == 2 and not current_platform.is_xpu())
+         # seq_lens is always 2D: (B, next_n) for native spec decode, (B, 1)
+         # otherwise. deep_gemm fp8_fp4_paged_mqa_logits requires 2D context_lens;
+         # the downstream topk kernels accept both 1D and 2D.
+@@ -877,12 +887,24 @@
+             padded_q_scale, decode_weights = mqa_logits_mx_inputs(
+                 padded_q_quant_cast, padded_q_scale, weights[:num_padded_tokens]
+             )
++            tables = decode_metadata.block_table
++            if shard_index:
++                assert padded_q_scale is None
++                start = get_tensor_model_parallel_rank() * (batch_size // 2)
++                # Equal sized collectives on both ranks. For odd batches only
++                # the boundary request is computed twice.
++                stop = start + (batch_size + 1) // 2
++                block = slice(start, stop)
++                padded_q_quant_cast = padded_q_quant_cast[block]
++                seq_lens = seq_lens[block]
++                tables = tables[block]
++                decode_weights = decode_weights[start * next_n:stop * next_n]
+             logits = fp8_fp4_paged_mqa_logits(
+                 (padded_q_quant_cast, padded_q_scale),
+                 kv_cache,
+                 decode_weights,
+                 seq_lens,
+-                decode_metadata.block_table,
++                tables,
+                 decode_metadata.schedule_metadata,
+                 max_model_len=max_model_len,
+                 indices=decode_metadata.indices,
+@@ -921,6 +943,9 @@
+                     row_repeat,
+                 )
+         topk_indices = topk_indices_buffer[:num_padded_tokens, :topk_tokens]
++        if shard_index:
++            full_indices = topk_indices
++            topk_indices = torch.empty_like(topk_indices[:num_rows])
+ 
+         # The backend comes from the layer (config is only readable at model
+         # construction); dispatchers are cached per backend.
+@@ -933,6 +958,14 @@
+             attn_metadata_narrowed.max_seq_len,
+         )
+ 
++        if shard_index:
++            gathered = tensor_model_parallel_all_gather(topk_indices, 0)
++            if batch_size % 2:
++                full_indices[:num_rows].copy_(gathered[:num_rows])
++                full_indices[num_rows:].copy_(gathered[num_rows + next_n:])
++            else:
++                full_indices.copy_(gathered)
++            topk_indices = full_indices
+         if decode_metadata.global_seq_lens is not None:
+             _merge_dcp_topk_global(
+                 logits,
+--- a/vllm/models/hy_v4/amd/model.py
++++ b/vllm/models/hy_v4/amd/model.py
+@@ -194,13 +194,39 @@
+         hidden_states: torch.Tensor,
+     ) -> tuple[torch.Tensor, None]:
+         """IHC forward: each sub-block reduces and re-scatters the channels."""
+-        hidden_states = self.hc_attn_layer.prepare_input(hidden_states)
+-        hidden_states, post_gates, residual = self.hc_attn_layer.pre(hidden_states)
+-        hidden_states = self.input_layernorm(hidden_states)
++        if isinstance(hidden_states, tuple):
++            # Previous MoE deferred hc_post. Both layers shard the same rows.
++            assert self.sp_in
++            pre = self.hc_attn_layer.hc_pre
++            hidden_states, post_gates, residual = triton_ihc_post_pre_rms_norm(
++                *hidden_states, pre.hc_fn.weight, pre.hc_scale, pre.hc_base,
++                self.input_layernorm.weight, pre.magnitude, pre.hc_eps,
++                pre.layernorm_epsilon,
++            )
++        else:
++            hidden_states = self.hc_attn_layer.prepare_input(hidden_states)
++            hidden_states, post_gates, residual = self.hc_attn_layer.pre(hidden_states)
++            hidden_states = self.input_layernorm(hidden_states)
++        from vllm.distributed import (tensor_model_parallel_all_gather,
++                                      tensor_model_parallel_reduce_scatter)
++        if getattr(self, "sp_in", False):
++            hidden_states = tensor_model_parallel_all_gather(hidden_states, 0)[:positions.shape[-1]]
+         attention_output = self.self_attn(
+             positions=positions,
+             hidden_states=hidden_states,
+         )
++        if hasattr(self, "sp_rank"):
++            # The two TP ranks own consecutive token ranges between attention blocks.
++            rows = attention_output.shape[0]
++            if rows % 2:
++                attention_output = torch.nn.functional.pad(attention_output, (0, 0, 0, 1))
++            attention_output = tensor_model_parallel_reduce_scatter(attention_output, 0)
++            if not self.sp_in:
++                if rows % 2:
++                    residual = torch.cat([residual, torch.zeros_like(residual[:1])])
++                    post_gates = torch.cat([post_gates, torch.zeros_like(post_gates[:1])])
++                residual = residual.chunk(2, 0)[self.sp_rank]
++                post_gates = post_gates.chunk(2, 0)[self.sp_rank]
+         can_fuse_ihc_post_pre_rms_norm = (
+             triton_ihc_supported(attention_output)
+             and self.hc_attn_layer.hc_post.hpc_op is None
+@@ -227,8 +253,12 @@
+             hidden_states, post_gates, residual = self.hc_mlp_layer.pre(hidden_states)
+             hidden_states = self.post_attention_layernorm(hidden_states)
+         hidden_states = self.mlp(hidden_states)
++        if getattr(self, "sp_out", False) and can_fuse_ihc_post_pre_rms_norm:
++            return (hidden_states, residual, post_gates), None
+         hidden_states = self.hc_mlp_layer.post(hidden_states, residual, post_gates)
+ 
++        if hasattr(self, "sp_out") and not self.sp_out:
++            hidden_states = tensor_model_parallel_all_gather(hidden_states, 0)[:rows]
+         # Under iHC the residual is carried inside hidden_states.
+         return hidden_states, None
+ 
+--- a/vllm/models/hy_v4/nvidia/moe.py
++++ b/vllm/models/hy_v4/nvidia/moe.py
+@@ -8,6 +8,8 @@
+ 
+ from vllm.config import get_current_vllm_config
+ from vllm.distributed import get_ep_group, get_tensor_model_parallel_world_size
++from vllm.distributed import tensor_model_parallel_all_gather
++from vllm.model_executor.models.utils import sequence_parallel_chunk
+ from vllm.logger import init_logger
+ from vllm.model_executor.layers.activation import SiluAndMul
+ from vllm.model_executor.layers.fused_moe import FusedMoEFactory, GateLinear
+@@ -47,7 +49,7 @@
+             [intermediate_size] * 2,
+             bias=False,
+             quant_config=quant_config,
+-            prefix=f"{prefix}.gate_up_proj",
++            prefix=f"{prefix}.gate_up_proj", disable_tp=not reduce_results,
+         )
+         self.down_proj = RowParallelLinear(
+             intermediate_size,
+@@ -55,7 +57,7 @@
+             bias=False,
+             quant_config=quant_config,
+             reduce_results=reduce_results,
+-            prefix=f"{prefix}.down_proj",
++            prefix=f"{prefix}.down_proj", disable_tp=not reduce_results,
+         )
+         self.act_fn = SiluAndMul()
+ 
+@@ -150,7 +152,7 @@
+         moe_swiglu_limit = float(raw_swiglu_limit) if use_swiglu_clamp else None
+ 
+         self.experts = FusedMoEFactory(
+-            num_experts=self.n_routed_experts,
++            num_experts=self.n_routed_experts, is_sequence_parallel=True,
+             top_k=top_k,
+             hidden_size=config.hidden_size,
+             intermediate_size=intermediate_size,
+@@ -182,9 +184,13 @@
+ 
+         # router_logits: (num_tokens, n_experts); the gate stores fp32 weights
+         # and emits fp32 logits, so no explicit upcast is needed here.
++        if not getattr(self, "sharded_input", False):
++            hidden_states = sequence_parallel_chunk(hidden_states)
+         router_logits, _ = self.gate(hidden_states)
+ 
+         final_hidden_states = self.experts(
+             hidden_states=hidden_states, router_logits=router_logits
+         )
+-        return final_hidden_states.view(orig_shape)
++        if getattr(self, "sharded_input", False):
++            return final_hidden_states.view(orig_shape)
++        return tensor_model_parallel_all_gather(final_hidden_states, 0)[:orig_shape[0]].view(orig_shape)
+--- a/vllm/v1/attention/backends/mla/flashmla_sparse.py
++++ b/vllm/v1/attention/backends/mla/flashmla_sparse.py
+@@ -751,7 +751,7 @@
+         )
+         self.softmax_scale = scale
+         # Prefill BF16 kernel requires 64 heads on Hopper and Blackwell.
+-        self.prefill_padding = 64
++        self.prefill_padding = 32 if num_heads == 32 and kv_cache_dtype in ("auto","bfloat16") else 64
+         self.fp8_decode_padded_heads = self._compute_fp8_decode_padded_heads(num_heads)
+ 
+         # The kernels read queries as wide as the cache rows. A NoPE model on
+--- a/vllm/v1/attention/backends/mla/indexer.py
++++ b/vllm/v1/attention/backends/mla/indexer.py
+@@ -960,6 +960,8 @@
+     instead of flattening to one single-token row per query, which re-reads
+     the KV tile once per row.
+     """
++    if next_n == 6 and current_platform.is_rocm():
++        return True  # HY4 grouped paged MQA in this isolated overlay
+     if not (current_platform.is_cuda() and has_deep_gemm()):
+         return next_n in (1, 2)
+     if current_platform.is_device_capability_family(100):
+--- a/vllm/v1/core/block_pool.py
++++ b/vllm/v1/core/block_pool.py
+@@ -168,6 +168,7 @@
+     ):
+         assert isinstance(num_gpu_blocks, int) and num_gpu_blocks > 0
+         self.num_gpu_blocks = num_gpu_blocks
++        self._decode_pages: set[int] | None = None
+         self.medium = medium
+         self.enable_caching = enable_caching
+         self.hash_block_size = hash_block_size
+@@ -703,7 +704,30 @@
+             # `num_tokens` only applies to the first (primary) insertion.
+             self._insert_block_hash(block_hash, dst_block, num_tokens=num_tokens)
+ 
+-    def get_new_blocks(self, num_blocks: int) -> list[KVCacheBlock]:
++    def _prefer_startup_pages(self, count: int) -> list[KVCacheBlock]:
++        # Startup fill happens once. Prefer pages without decode writes for
++        # external KV, leaving the rest at the front for subsequent writes.
++        queue = self.free_block_queue
++        assert self._decode_pages is not None
++        chosen = []
++        skipped = []
++        while len(chosen) < count and queue.num_free_blocks:
++            for block in queue.popleft_n(min(count - len(chosen), queue.num_free_blocks)):
++                if block.block_id in self._decode_pages:
++                    skipped.append(block)
++                else:
++                    chosen.append(block)
++        if skipped:
++            logger.info_once("HY4 deferred decoded pages for external KV")
++            needed = count - len(chosen)
++            if needed:
++                logger.info_once("HY4 startup-fill free page fallback")
++            chosen.extend(skipped[:needed])
++            queue.prepend_n(skipped[needed:])
++        return chosen
++
++    def get_new_blocks(self, num_blocks: int, *, external: bool = False,
++                       partial_tail: bool = False) -> list[KVCacheBlock]:
+         """Get new blocks from the free block pool.
+ 
+         Note that we do not check block cache in this function.
+@@ -718,7 +742,14 @@
+         if num_blocks > self.get_num_free_blocks():
+             raise ValueError(f"Cannot get {num_blocks} free blocks from the pool")
+ 
+-        ret: list[KVCacheBlock] = self.free_block_queue.popleft_n(num_blocks)
++        if external and self._decode_pages is not None:
++            ret = self._prefer_startup_pages(num_blocks)
++            if partial_tail and ret:
++                self._decode_pages.add(ret[-1].block_id)
++        else:
++            ret = self.free_block_queue.popleft_n(num_blocks)
++            if self._decode_pages is not None:
++                self._decode_pages.update(b.block_id for b in ret)
+ 
+         if self._reuse_watchers:
+             self._notify_reuse(ret)
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -379,6 +379,12 @@
+             for manager in self.kv_cache_manager.coordinator.single_type_managers
+             if not isinstance(manager.kv_cache_spec, MambaSpec)
+         )
++        transfer = vllm_config.kv_transfer_config
++        if (self.connector is not None and transfer is not None
++                and transfer.kv_connector == "DecodeBenchConnector"
++                and transfer.get_from_extra_config("startup_fill", False)):
++            self.kv_cache_manager.block_pool._decode_pages = set()
++            logger.info_once("HY4 startup-fill page preference active")
+         # Bind after construction so connectors can access the cache manager.
+         if self.connector is not None:
+             self.connector.bind_kv_cache_manager(self.kv_cache_manager)
+--- a/vllm/v1/core/single_type_kv_cache_manager.py
++++ b/vllm/v1/core/single_type_kv_cache_manager.py
+@@ -362,7 +362,10 @@
+         num_new_blocks = max(
+             0, cdiv(num_total_computed_tokens, self.block_size) - len(req_blocks)
+         )
+-        allocated_blocks = self.block_pool.get_new_blocks(num_new_blocks)
++        allocated_blocks = self.block_pool.get_new_blocks(
++            num_new_blocks, external=True,
++            partial_tail=num_total_computed_tokens % self.block_size != 0,
++        )
+         req_blocks.extend(allocated_blocks)
+         if self._record_new_block_ids and record_for_zeroing:
+             self.new_block_ids.extend(b.block_id for b in allocated_blocks)

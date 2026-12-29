@@ -6,7 +6,7 @@ import sys
 src,name=sys.argv[1:]
 root=Path(name)
 assert root.name==name and not root.exists()
-assert src in ('high66','peer60','dual60')
+assert src in ('high66','peer60','dual60','ahead60','earlyjoin60')
 lines=Path('logs/retry_proj_12288_2048.log').read_text().splitlines()
 record,=(x for x in lines if x.startswith('verified 60 12288 2048 (64, 64, 64, 4, 2, 16, 2) '))
 assert max(map(float,record.split()[-2:]))<.95 and 'complete 12288 2048' in lines
