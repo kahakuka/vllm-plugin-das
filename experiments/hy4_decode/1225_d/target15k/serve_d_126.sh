@@ -140,7 +140,7 @@ if [[ "$D_OVERLAY" == mask48 || "$D_OVERLAY" == agmask48 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_mask48.py >logs/check_mask48.log 2>&1
   python3 lease.py check
 fi
-if [[ "$D_OVERLAY" == agmask48 ]]; then
+if [[ "$D_OVERLAY" == agmask48 ]] && [[ $(grep -c "^exact " logs/tune_layout48.log 2>/dev/null || true) != 4 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_layout48.py >logs/tune_layout48.log 2>&1 || echo "See logs/tune_layout48.log"
   python3 lease.py check
 fi
