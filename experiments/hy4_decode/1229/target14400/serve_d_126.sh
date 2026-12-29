@@ -55,6 +55,7 @@ if [[ "$D_OVERLAY" == group54 ]]; then
   grep -q '^validated' logs/tune54.log
   for m in 24 27 30 36; do grep -q '^verified' logs/group$m.log; done
 fi
+if [[ "$D_OVERLAY" == group54 && ! -e logs/heads48.log ]]; then bash preflight_heads.sh; fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
