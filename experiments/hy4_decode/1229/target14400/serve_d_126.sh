@@ -1061,6 +1061,14 @@ if [[ "$D_OVERLAY" == lean60 ]]; then
   grep -q '^exact 30 .*(30, True)' logs/router_mm.log
   test "${D_TAIL:-0}" == 1
 fi
+if [[ "$D_OVERLAY" == lean60 && ! -e logs/cache72.log ]]; then
+  VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HIP_VISIBLE_DEVICES=0 PYTHONPATH="$PWD/shard72" timeout -k 10 180 python3 -u tune_cache72.py >logs/cache72.log 2>&1 || echo "Exclude D576 batch changes"
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == lean60 && ! -e logs/route_lead.log ]]; then
+  VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH="$PWD/shard72" timeout -k 15 240 python3 -u route_lead.py >logs/route_lead.log 2>&1 || echo "Exclude split-K overlap"
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
