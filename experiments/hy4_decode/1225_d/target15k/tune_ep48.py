@@ -32,7 +32,10 @@ def worker(rank, folder, split, direct):
         source = torch.randn((16,6144),device="cuda",dtype=torch.bfloat16)
         output = torch.empty((16,768,6144),device="cuda",dtype=torch.bfloat16)
         fill[(16*384,)](source, output, torch.zeros(16, device="cuda", dtype=torch.int32))
-        if os.getenv('D_EP_LAYOUT') == '1':
+        if os.getenv('D_EP_SBO') == '1':
+            from probe_overlap48 import measure
+            results = measure(buf, x, output, stream)
+        elif os.getenv('D_EP_LAYOUT') == '1':
             weights,ids = torch.randn(24,256).topk(8)
             ids,weights = ids.cuda(),weights.softmax(1).cuda()
             _,counts,handle,_,hook = buf.low_latency_dispatch(
@@ -144,6 +147,11 @@ def run(split=True, direct=False):
             assert all(v == values[0] for v in values)
             print('16 ranks, shape stride dtype contiguous', values[0])
             return
+        if os.getenv('D_EP_SBO') == '1':
+            for i in (0,1):
+                print('distribution', i, 'serial/3/6/12 median us',
+                      [median(item[i][j] for item in values) for j in range(4)])
+            return
         print('direct',direct,'split',split,'median us',[median(item[i][1] for item in values) for i in (0,1)])
         return [[a[0] for a in item] for item in values]
 
@@ -151,6 +159,9 @@ def run(split=True, direct=False):
 if __name__ == '__main__':
     if len(sys.argv)>1:
         worker(int(sys.argv[1]), Path(sys.argv[2]), bool(int(sys.argv[3])), bool(int(sys.argv[4])))
+    elif os.getenv('D_EP_SBO') == '1':
+        assert 'verified signal48' in Path('logs/check_signal48.log').read_text()
+        run()
     elif os.getenv('D_EP_LAYOUT') == '1':
         run()
     else:

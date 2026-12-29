@@ -123,6 +123,10 @@ if [[ ${D_SIGNAL_TEST:-0} == 1 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_signal48.py >logs/check_signal48.log 2>&1 || echo "Signal check failed"
   python3 lease.py check
 fi
+if [[ ${D_SIGNAL_TEST:-0} == 1 ]] && grep -q '^verified signal48 ' logs/check_signal48.log; then
+  D_EP_SBO=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_ep48.py >logs/probe_overlap48.log 2>&1 || echo "See logs/probe_overlap48.log"
+  python3 lease.py check
+fi
 if [[ "$D_OVERLAY" == mask48 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_mask48.py >logs/check_mask48.log 2>&1
   python3 lease.py check
