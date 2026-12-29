@@ -1,0 +1,38 @@
+--- a/hcu_vllm_das/models/hy4_standard/attention.py
++++ b/hcu_vllm_das/models/hy4_standard/attention.py
+@@ -180,0 +181,2 @@
++        from vllm.utils.torch_utils import aux_stream
++        self._index_stream = aux_stream() if self.indexer is not None else None
+@@ -213,0 +216 @@
++        from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
+@@ -214,0 +218 @@
++        launched = False
+@@ -226,0 +231,10 @@
++            stream = self._index_stream
++            if (stream is not None and self.is_sparse and not self.skip_topk
++                    and hidden_states.shape[0] == 48
++                    and BreakableCUDAGraphCapture.current() is None):
++                main = torch.cuda.current_stream()
++                if stream != main:
++                    stream.wait_stream(main)
++                    with torch.cuda.stream(stream):
++                        self.indexer(hidden_states, q_c, positions, self.indexer_rope_emb)
++                    launched = True
+@@ -251 +264,0 @@
+-        from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
+@@ -253 +266,14 @@
+-            if self.indexer is not None and self.is_sparse and not self.skip_topk:
++            if launched:
++                # Inputs belong to main. Top-k and the draft snapshot are persistent.
++                main.wait_stream(stream)
++                if not getattr(self, "_idx_verified", False) and not torch.cuda.is_current_stream_capturing():
++                    buf = self.indexer.topk_indices_buffer[:48]
++                    concurrent = buf.clone()
++                    self.indexer(hidden_states, q_c, positions, self.indexer_rope_emb)
++                    if not buf.equal(concurrent):
++                        raise RuntimeError("K5 concurrent top-k mismatch")
++                    self._idx_verified = True
++                    print("HY4 K5 index overlap verified", flush=True)
++                from vllm.logger import init_logger
++                init_logger("vllm.hy4.index").info_once("HY4 index overlap 48 active")
++            elif self.indexer is not None and self.is_sparse and not self.skip_topk:
