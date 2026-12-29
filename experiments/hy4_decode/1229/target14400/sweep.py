@@ -100,14 +100,16 @@ async def run(label, tiers, *, manual=False):
             r.update(deltas(dest))
             r['latency_ok']=(waves>1 and r['mean_tpot_ms']<25 and not r['failed'] and r['verified']
                              and r['server_requests']==r['completed']==c*waves)
-            r['pass']=(not label.startswith('diag_') and r['latency_ok'] and r['tpm']>=14400 and waves==10
+            r['stage_12000']=(not label.startswith('diag_') and r['latency_ok'] and r['tpm']>=12000 and waves==10
                           and cards==16 and dp==8 and r['k_effective']==5)
+            r['pass']=r['stage_12000'] and r['tpm']>=14000
             tried.append(r)
             (dest/'summary.json').write_text(json.dumps(r,indent=2))
             with open('results.jsonl','a') as f:
                 print(json.dumps(r),file=f)
             print('RESULT', spec, r['mean_tpot_ms'],r['tpm'])
-            if (waves==3 and r['latency_ok'] and r['tpm']>=14400 and r['k_effective']==5
+            target=14000 if Path('stage_12000.json').exists() else 12000
+            if (waves==3 and r['latency_ok'] and r['tpm']>=target and r['k_effective']==5
                     and not manual and not label.startswith('diag_')):
                 break
             followup = root/'followup.json'

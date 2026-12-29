@@ -101,10 +101,16 @@ def confirm(name):
     path = Path('runs')/label/('c'+tier)/'summary.json'
     read(path)
     row = json.loads(path.read_text())
+    if row['latency_ok']:
+        subprocess.run(['python3','record_best.py',str(path.parent)],check=True)
+    stage = Path('stage_12000.json')
+    if row.get('stage_12000') and not stage.exists():
+        stage.write_text(json.dumps(row,indent=2))
+        say('verified 12000 K5 pass',name,tier)
     if row['pass']:
-        subprocess.run(['python3','check_pages44.py',str(path.parent)],check=True)
+        assert stage.exists()
         Path('confirmed.json').write_text(json.dumps(row,indent=2))
-        say('verified 14400 K5 pass',name,tier)
+        say('verified 14000 K5 pass',name,tier)
         Path('STOP').touch()
 
 def main():

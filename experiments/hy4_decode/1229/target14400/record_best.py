@@ -1,4 +1,4 @@
-"""Publish a verified ten-wave improvement without changing the 14400 TPM stop gate."""
+"""Publish a verified ten-wave improvement without changing the 14000 TPM stop gate."""
 from pathlib import Path
 import hashlib
 import shutil

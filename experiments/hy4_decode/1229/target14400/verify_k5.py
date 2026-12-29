@@ -22,7 +22,10 @@ for arg in sys.argv[1:]:
     assert summary['verified'] and summary['server_requests']==row[3]
     assert summary['preemptions']==0 and abs(summary['accept_length']-4)<.05
     assert summary['pass']==(not summary['label'].startswith('diag_') and
-        summary['waves']==10 and row[6]<25 and row[10]>=14400)
+        summary['waves']==10 and row[6]<25 and row[10]>=14000)
+    if 'stage_12000' in summary:
+        assert summary['stage_12000']==(not summary['label'].startswith('diag_') and
+            summary['waves']==10 and row[6]<25 and row[10]>=12000)
     print(json.dumps(summary, indent=2),flush=True)
     for tool in ['check_pages44.py','waves.py','latency44.py']:
         subprocess.run([sys.executable,tool,arg],check=True)

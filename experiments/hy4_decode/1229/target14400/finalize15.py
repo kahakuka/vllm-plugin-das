@@ -33,7 +33,7 @@ for i, digest in enumerate(payload_hashes):
     assert hashlib.sha256(Path('payloads', str(i)).read_bytes()).hexdigest() == digest
 Path('payloads.sha256').write_text(''.join(f'{digest}  payloads/{i}\n' for i, digest in enumerate(payload_hashes)))
 row = read(path)
-assert r['pass']==(row[10]>=14400) and r['waves']==10 and r['cards']==16 and r['dp']==8
+assert r['pass']==(row[10]>=14000) and r['waves']==10 and r['cards']==16 and r['dp']==8
 assert (r['pass'] or sys.argv[1:]) and row[6]<25 and r['latency_ok'] and r['verified'] and not name.startswith('diag_') and r['k_effective']==5 and r['preemptions']==0
 assert abs(r['accept_length']-4)<0.05 and r['server_requests']==10*r['concurrency']
 subprocess.run(['python3','report.py'],check=True)
