@@ -5,16 +5,19 @@ import sys
 import shutil
 
 src,dst=sys.argv[1:]
-assert src in ('focus60','notify60','notify66','joined72') and Path(dst).name==dst
-times={}
-for line in Path('logs/probe_tp_scatter.log').read_text().splitlines():
-    if line.startswith('exact '):
-        _,gpu,m,a,b=line.split()
-        times[int(gpu),int(m)]=float(a),float(b)
-assert len(times)==40
-for m in (24,27,30,33,36):
-    old,new=zip(*(times[g,m] for g in range(0,16,2)))
-    assert median(new)<.98*median(old)
+assert src in ('focus60','notify60','notify66','joined72','stable60','stable66') and Path(dst).name==dst
+if src.startswith('stable'):
+    from read_scatter import rows
+else:
+    times={}
+    for line in Path('logs/probe_tp_scatter.log').read_text().splitlines():
+        if line.startswith('exact '):
+            _,gpu,m,a,b=line.split()
+            times[int(gpu),int(m)]=float(a),float(b)
+    assert len(times)==40
+    for m in (24,27,30,33,36):
+        old,new=zip(*(times[g,m] for g in range(0,16,2)))
+        assert median(new)<.98*median(old)
 root=Path(dst)
 shutil.copytree(src,root,symlinks=True,ignore=shutil.ignore_patterns('__pycache__'))
 p=root/'hcu_vllm_das/tp_scatter.py'
