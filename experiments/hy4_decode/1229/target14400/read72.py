@@ -5,6 +5,7 @@ import numpy as np
 import sys
 
 root = Path(sys.argv[1]) if sys.argv[1:] else Path('logs/profile72')
+tokens=int(sys.argv[2]) if len(sys.argv)>2 else 576
 print('block full target index mla attn_other MoE other head_sample draft_tail total')
 for file in sorted(root.glob('loads44_00_*.npy')):
     step = file.stem.split('_')[-1]
@@ -13,7 +14,7 @@ for file in sorted(root.glob('loads44_00_*.npy')):
                          for rank in range(16)], axis=1)
     x = stack('loads')
     t = stack('stages')
-    full = (x[:, :, 1:78].sum(axis=(1, 3)) == 576 * 8).all(axis=1)
+    full = (x[:, :, 1:78].sum(axis=(1, 3)) == tokens * 8).all(axis=1)
     if not full.any():
         continue
     t = t[full]

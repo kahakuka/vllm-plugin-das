@@ -300,6 +300,17 @@ if [[ "$D_OVERLAY" == diag66 && ! -e logs/split_10816_6144.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == qp66 && ! -e logs/check_peer14.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer14.py >logs/check_peer14.log 2>&1 || echo "Exclude peer14"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer14.log; then
+      timeout -k 15 195 python3 -u route14.py >logs/route14.log 2>&1 || echo "Exclude replay"
+    fi
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')

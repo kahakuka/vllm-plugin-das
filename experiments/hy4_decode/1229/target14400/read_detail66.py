@@ -9,11 +9,16 @@ for path in sorted(root.glob('loads44_00_*.npy')):
     loads=stack('loads44').sum(axis=(1,3))
     a=stack('stages44')
     b=stack('detail')
+    # The model reuses indices across four layers. A skipped indexer has
+    # neither hook and no substage timestamps. Its measured duration is zero.
+    skip=(a[...,2:4]==0).all(-1) & (b[...,3:7]==0).all(-1)
+    a[...,2:4]=np.where(skip[...,None],a[...,4:5],a[...,2:4])
+    b[...,3:7]=np.where(skip[...,None],a[...,4:5],b[...,3:7])
     times=np.stack([a[...,0],a[...,1],*np.moveaxis(b[...,:3],-1,0),a[...,2],
                     *np.moveaxis(b[...,3:7],-1,0),a[...,3],a[...,4],*np.moveaxis(b[...,7:10],-1,0),
                     a[...,5],a[...,6],a[...,7],*np.moveaxis(a[...,8:13],-1,0),a[...,14],a[...,15]],-1)
     delta=np.diff(times,axis=-1)
-    ok=(delta>=0).all(axis=(1,2,3))
+    ok=(delta>=0).all(axis=(1,2,3)) & (times[...,0]>0).all(axis=(1,2))
     totals=delta.sum(axis=2)/25000
     ok&=(totals.sum(axis=-1)<500).all(axis=1)
     names='pre qkva norm qb rope index_q logits topk gather index_tail gap pack partial merge value gate out post dispatch up act down combine finish'.split()
