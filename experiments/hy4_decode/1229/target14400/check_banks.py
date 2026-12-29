@@ -14,7 +14,7 @@ def run(pairs):
     return tuple(try_scaled_mm(*x) for x in pairs)
 import sys
 focus=int(sys.argv[1]) if len(sys.argv)>1 else None
-assert focus in (None,60,66)
+assert focus in (None,60,66,72)
 sizes=(focus,focus) if focus else (66,60,54,66,60,54)
 banks=[]
 for m in sizes:

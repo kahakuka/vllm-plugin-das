@@ -570,6 +570,18 @@ if [[ "$D_OVERLAY" == exchange60 ]]; then
   test -f libtp_quant.so
   test "$(grep -c '^exact ' logs/probe_tp_quant.log)" -eq 40
 fi
+if [[ "$D_OVERLAY" == focus66 && ! -e logs/peer16cap72.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    HIP_VISIBLE_DEVICES=0 PYTHONPATH="$PWD/focus66" timeout -k 10 140 python3 -u index72.py >logs/index72.log 2>&1 &
+    idx72=$!
+    HIP_VISIBLE_DEVICES=1 PYTHONPATH="$PWD/focus66" timeout -k 10 140 python3 -u rotate72.py >logs/rotate72.log 2>&1 || echo "Exclude 72-row rotary"
+    wait "$idx72" || echo "Exclude 72-row index"
+    python3 lease.py check
+    timeout -k 15 195 python3 -u peer16cap72.py >logs/peer16cap72.log 2>&1 || echo "Exclude peer16 cap72"
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
