@@ -48,6 +48,17 @@ replace('''        from vllm.compilation.breakable_cudagraph import BreakableCUD
                 from vllm.logger import init_logger
                 init_logger("vllm.hy4.index").info_once("HY4 index overlap 48 active")
             elif self.indexer is not None and self.is_sparse and not self.skip_topk:''')
+assert code.count('init_logger(__name__)') == 2
+code = code.replace('init_logger(__name__)', 'init_logger("vllm.hy4.gate")')
+replace('                        attn_out = gate(attn_out, gate_score)', '''                        if attn_out.shape[0] == 48:
+                            from vllm.logger import init_logger
+                            init_logger("vllm.hy4.gate").info_once(
+                                f"HY4 K5 gate48 fallback {attn_out.shape} {attn_out.dtype} {attn_out.stride()} "
+                                f"{gate_score.shape} {gate_score.dtype} {gate_score.stride()} "
+                                f"parallel={self.o_proj.input_is_parallel} "
+                                f"witness={bool(getattr(self.o_proj, '_hcu_lightop_int8_witness', None))} "
+                                f"key={get_input_quant_key(self.o_proj)}")
+                        attn_out = gate(attn_out, gate_score)''')
 compile(code, rel, 'exec')
 
 # Exercise the actual modified method with stream and operator spies.
