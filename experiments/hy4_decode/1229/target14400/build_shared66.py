@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 src,name=sys.argv[1:]
-assert (src,name) in [('wide12','qwide66'),('join60','full60')]
+assert (src,name) in [('wide12','qwide66'),('join60','full60'),('stride60','pipe60')]
 updates={(30,6144,2048):(32,64,128,2,2,16,2),
          (33,6144,2048):(64,32,128,2,2,16,2)}
 rows=Path('logs/shared_6144_2048.log').read_text().splitlines()
@@ -20,7 +20,7 @@ s=p.read_text()
 line,=(v for v in s.splitlines() if v.startswith('_q_plans='))
 plans=ast.literal_eval(line.split('=',1)[1])
 assert not plans.keys() & updates.keys()
-if name=='full60':
+if name in ('full60','pipe60'):
     cfg=(64,64,128,2,2,16,2)
     test=Path('logs/split_8192_2048.log').read_text().splitlines()
     assert 'complete 8192 2048' in test

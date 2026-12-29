@@ -7,8 +7,10 @@ for path in sorted(root.glob('loads44_00_*.npy')):
     def stack(key):
         return np.stack([np.load(root/f'{key}_{r:02d}_{suffix}')[:,1:78] for r in range(16)],1)
     loads=stack('loads44').sum(axis=(1,3))
-    a=stack('stages44')
-    b=stack('detail')
+    # The draft reuses the final layer's substage slots. Check the full
+    # workload on all 77 layers and compare identical layers 1..76 only.
+    a=stack('stages44')[:,:,:76]
+    b=stack('detail')[:,:,:76]
     # The model reuses indices across four layers. A skipped indexer has
     # neither hook and no substage timestamps. Its measured duration is zero.
     skip=(a[...,2:4]==0).all(-1) & (b[...,3:7]==0).all(-1)

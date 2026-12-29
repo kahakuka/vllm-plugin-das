@@ -4,7 +4,7 @@ import shutil
 import sys
 
 src,name=sys.argv[1:]
-assert src in ('join60','join66','wide9','wide12')
+assert src in ('join60','join66','wide9','wide12','stride60')
 root=Path(name)
 assert root.name==name and not root.exists()
 plans={(60,8192,2048):(64,64,64,4,2,16,2),

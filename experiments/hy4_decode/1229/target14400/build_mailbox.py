@@ -5,12 +5,13 @@ import shutil
 import sys
 
 src,name,num=sys.argv[1:]
-assert src in ('join60','joinpack60') and num in ('9','10','11','12')
+assert src in ('join60','joinpack60') and num in ('9','10','11','12','14')
 dest=Path(name)
 assert name==dest.name and not dest.exists()
 tests=Path(f'logs/check_peer{num}.log').read_text().splitlines()
 assert 'verified EP16' in tests and sum('errors [0, 0, 0]' in l for l in tests)==8
-prefix=f'verified 16 ranks, 154 layers, native/peer6/peer{num} ms '
+base_num=12 if num=='14' else 6
+prefix=f'verified 16 ranks, 154 layers, native/peer{base_num}/peer{num} ms '
 line,=(s for s in Path(f'logs/route{num}.log').read_text().splitlines() if s.startswith(prefix))
 rows=json.loads(line[len(prefix):])
 assert len(rows)==2 and all(c<native for native,base,c in rows)
