@@ -92,7 +92,7 @@ if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
     files += ['apply_prefetch.py','ihc_prefetch.py','tune_ihc_prefetch.py','ihc_group.py']
     files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
 if overlay=='twin72':
-    files += ['build_twin72.py','joint_qb.py','check_strided_q.py','logs/strided_q72.log','check_qviews72.py','logs/check_qviews72.log']
+    files += ['preflight_hybrid.sh','build_twin72.py','joint_qb.py','check_strided_q.py','logs/strided_q72.log','check_qviews72.py','logs/check_qviews72.log']
 if overlay in ('swift72','twin72'):
     files += ['build_swift72.py','check_stream72.py','logs/check_stream72.log','build_wavesend.py','route25.py','build_vocab72.py','tune_head72.py','logs/head72.log','logs/head12.log']
 if overlay in ('rapid72','swift72','twin72'):

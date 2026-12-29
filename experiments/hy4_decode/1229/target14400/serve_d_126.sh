@@ -1025,6 +1025,16 @@ if [[ "$D_OVERLAY" == twin72 ]]; then
   grep -q '^verified strided joint Q 72 42 shards' logs/strided_q72.log
   grep -q '^verified 72 strided rotary, pack and index over 8 inputs' logs/check_qviews72.log
 fi
+if [[ "$D_OVERLAY" == twin72 && ! -e logs/layout72.log ]]; then
+  (
+    export PYTHONPATH="$PWD/twin72" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    HIP_VISIBLE_DEVICES=0 timeout -k 10 220 python3 -u tune_layout72.py >logs/layout72.log 2>&1 &
+    layout_pid=$!
+    HIP_VISIBLE_DEVICES=1 timeout -k 10 220 python3 -u tune_split36.py >logs/split36.log 2>&1 || echo "Exclude shared splits"
+    wait "$layout_pid" || echo "Exclude D576 layout"
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
