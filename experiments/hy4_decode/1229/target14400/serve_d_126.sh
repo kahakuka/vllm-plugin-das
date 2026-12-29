@@ -278,6 +278,23 @@ if [[ "$D_OVERLAY" == wide9 && ! -e logs/shared_4096_6144.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == diag66 && ! -e logs/split_10816_6144.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    pids=()
+    for n in 10816 6144 8192; do
+      case $n in
+        10816) k=6144 ;;
+        6144) k=8192 ;;
+        8192) k=2048 ;;
+      esac
+      HIP_VISIBLE_DEVICES=${#pids[@]} timeout -k 10 180 python3 -u tune_proj_split.py "$n" "$k" >"logs/split_${n}_$k.log" 2>&1 &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete split projection test"; done
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
