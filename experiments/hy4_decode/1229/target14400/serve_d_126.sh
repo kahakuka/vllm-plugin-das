@@ -316,6 +316,29 @@ if [[ "$D_OVERLAY" == qp66 && ! -e logs/check_peer14.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == qwide60 && ! -e logs/check_peer15.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer15.py >logs/check_peer15.log 2>&1 || echo "Exclude peer15"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer15.log; then
+      timeout -k 15 195 python3 -u route15.py >logs/route15.log 2>&1 || echo "Exclude replay"
+    fi
+  )
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == qp66 && -d logs/detail66 && ! -e logs/live60.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    pids=()
+    for m in 60 66; do
+      HIP_VISIBLE_DEVICES=${#pids[@]} timeout -k 10 180 python3 -u tune_live.py "$m" >"logs/live$m.log" 2>&1 &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete HIPC test"; done
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')

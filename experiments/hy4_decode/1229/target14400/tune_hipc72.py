@@ -20,7 +20,7 @@ def sample(step, width):
     return np.stack(cases).astype(np.int32)
 
 
-def tune(n, k, hint, train, test, width, extended=False):
+def tune(n, k, hint, train, test, width, extended=False, current=None):
     import torch
     from deepgemm import m_grouped_w4a8_gemm_nt_masked_hipc as gemm
     from deepgemm.configs.w4a8_masked_hipc import select_w4a8_hipc_masked_config as config
@@ -34,9 +34,9 @@ def tune(n, k, hint, train, test, width, extended=False):
     if extended:
         base = dict(MODE=1322, PERSISTENT_MULTIPLIER=8)
         modes.update([1070, 2282])
-    configs = [base]
+    configs = [current if current is not None else base]
     for mode in sorted(modes):
-        for mult in ((4, 6, 8, 10, 12, 16) if extended else (4, 6, 8, 10, 12, 16)):
+        for mult in ((4, 5, 6, 7, 8, 9, 10, 12, 16) if current is not None else (4, 6, 8, 10, 12, 16)):
             option = dict(MODE=mode, PERSISTENT_MULTIPLIER=mult)
             if option not in configs:
                 configs.append(option)
