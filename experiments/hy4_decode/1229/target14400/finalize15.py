@@ -80,7 +80,7 @@ if Path(overlay,'hcu_vllm_das/peer6.py').exists():
         files += ['build_notify.py','verify_mailbox.py','build_peer19.py','route19.py','check_peer19.py']
     if num=='20':
         files += ['build_peer20.py','route20.py','check_peer20.py','build_stable.py']
-    if overlay in ('joint72','side72','mix72','front72','frontmm72'):
+    if overlay in ('joint72','side72','mix72','front72','frontmm72','jointmm72'):
         files += ['build_stable72.py']
     route='route19_shared' if num=='19' else 'route_test' if num=='6' else 'route'+num
     files += [f'libpeer{num}.so',f'peer{num}.hip',f'peer{num}.py',f'logs/check_peer{num}.log',f'logs/{route}.log']
@@ -91,7 +91,7 @@ if Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
 if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
     files += ['apply_prefetch.py','ihc_prefetch.py','tune_ihc_prefetch.py','ihc_group.py']
     files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
-if overlay.startswith('frontmm'):
+if overlay.startswith(('frontmm','jointmm')):
     files += ['build_router_mm.py','logs/router_mm.log','tune_router_mm.py']
 if overlay.startswith('front'):
     files += ['build_front.py','logs/route_front.log','route_front.py']

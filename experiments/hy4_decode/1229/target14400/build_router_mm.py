@@ -11,8 +11,10 @@ log=Path('logs/router_mm.log').read_text()
 assert 'verified FP32 router over 24 inputs per size' in log
 times,=(ast.literal_eval(l.split(' ',2)[2]) for l in log.splitlines() if l.startswith(f'exact {m} '))
 assert times[m,True]<.96*times[m,False]
-dst=Path(f'frontmm{size}')
-shutil.copytree(f'front{size}',dst,symlinks=True,ignore=shutil.ignore_patterns('__pycache__'))
+source=sys.argv[2] if len(sys.argv)>2 else 'front'
+assert source in ('front','joint')
+dst=Path(f'{source}mm{size}')
+shutil.copytree(f'{source}{size}',dst,symlinks=True,ignore=shutil.ignore_patterns('__pycache__'))
 
 def insert(p,anchor,code):
     s=p.read_text()
