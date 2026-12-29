@@ -1,4 +1,4 @@
-"""Restore both overlays from the pinned prior run, without needing its working tree."""
+"""Restore overlays from the pinned prior run, without needing its working tree."""
 from pathlib import Path
 import hashlib
 import json
@@ -11,13 +11,13 @@ assert hashlib.sha256(bundle.read_bytes()).hexdigest() == '3f5192438cdadbbb57381
 assert not Path('wide56').exists() and not Path('runs').exists()
 with tarfile.open(bundle) as tar:
     keep={'restore.sh','pages44_full.patch','pages44_hashes.json','tiles.json',
-          'bench_token_ids.py','lease.py','metrics.py','report.py'}
+          'bench_token_ids.py','lease.py','metrics.py'}
     tar.extractall(members=[m for m in tar if m.name in keep or m.name.startswith('lt_wide/')],filter='data')
 subprocess.run(['bash','restore.sh','pages44','wide56'],check=True)
 for path,sha in json.loads(Path('pages44_hashes.json').read_text()).items():
     assert hashlib.sha256((Path('wide56')/path).read_bytes()).hexdigest()==sha
-for dest in ['wide56','profile52']:
-    if dest == 'profile52':
+for dest in ['wide56','profile52','k5']:
+    if dest != 'wide56':
         shutil.copytree('wide56',dest,symlinks=True)
     subprocess.run(['patch','--batch','--fuzz=0','-p1','-d',dest],
                    input=Path(dest+'.patch').read_bytes(),check=True)

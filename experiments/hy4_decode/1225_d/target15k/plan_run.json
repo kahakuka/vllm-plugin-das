@@ -1,10 +1,10 @@
 [
   {
-    "name": "wide52_base",
-    "k": 3,
+    "name": "k5_c104",
+    "k": 5,
     "seq": 13,
     "env": {
-      "D_OVERLAY": "wide56",
+      "D_OVERLAY": "k5",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -15,15 +15,18 @@
     },
     "tiers": [
       "16x1",
-      "104x3"
+      "104x3",
+      "80x3",
+      "64x3",
+      "48x3"
     ]
   },
   {
-    "name": "wide56_base",
-    "k": 3,
-    "seq": 14,
+    "name": "k5_c80",
+    "k": 5,
+    "seq": 10,
     "env": {
-      "D_OVERLAY": "wide56",
+      "D_OVERLAY": "k5",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -35,54 +38,15 @@
     },
     "tiers": [
       "16x1",
-      "112x3"
+      "80x3"
     ]
   },
   {
-    "name": "diag_profile52",
-    "k": 3,
-    "seq": 13,
-    "env": {
-      "D_OVERLAY": "profile52",
-      "D_TP": "2",
-      "D_DP": "8",
-      "D_APIS": "8",
-      "D_MAP": "tiles.json",
-      "D_DRAFT_EAGER": "false",
-      "D_QUEUES": "2",
-      "D_INTERVAL": "4"
-    },
-    "tiers": [
-      "16x1",
-      "104x3"
-    ]
-  },
-  {
-    "name": "wide52_lt",
-    "k": 3,
-    "seq": 13,
-    "env": {
-      "D_OVERLAY": "wide56",
-      "D_TP": "2",
-      "D_DP": "8",
-      "D_APIS": "8",
-      "D_MAP": "tiles.json",
-      "D_DRAFT_EAGER": "false",
-      "D_QUEUES": "2",
-      "D_INTERVAL": "4",
-      "D_HIPC52": "1"
-    },
-    "tiers": [
-      "16x1",
-      "104x3"
-    ]
-  },
-  {
-    "name": "wide48_base",
-    "k": 3,
+    "name": "k5_c96",
+    "k": 5,
     "seq": 12,
     "env": {
-      "D_OVERLAY": "wide56",
+      "D_OVERLAY": "k5",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -94,6 +58,25 @@
     "tiers": [
       "16x1",
       "96x3"
+    ]
+  },
+  {
+    "name": "k5_c112",
+    "k": 5,
+    "seq": 14,
+    "env": {
+      "D_OVERLAY": "k5",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "112x3"
     ]
   }
 ]

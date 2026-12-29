@@ -1,11 +1,11 @@
+# HY4-Channel D 端 K5 性能验证
 
+固定正式版 W4A8、输入 122112、输出 1078、16 卡 TP2 DP8 EP16，单启 D 服务。DecodeBenchConnector 使用 kv_both，startup_fill 为 true。DFly 设置 num_speculative_tokens=5、rejection_sample_method=synthetic、synthetic_acceptance_length=4.0。历史 K3 结果只作对照。
 
-# HY4-Channel 单卡 15000 输出 TPM
+在同一容器的新目录中执行 python3 rebuild15.py，从 ../target12k/validated.tar.gz 校验并还原 pages44，再依次应用 wide56.patch 和 k5.patch。需要已有的 ../payloads。使用 python3 -u start_at.py >logs/controller.log 2>&1 启动唯一控制器。创建 STOP 文件可停止本目录的实验。运行日志在 logs，逐请求数据在 runs。
 
-在原 16 卡容器的独立目录中使用 `python3 rebuild15.py` 从 `../target12k/validated.tar.gz` 重建上次达标的 pages44。沿用 `../payloads` 的原始请求。执行 `python3 -u start_at.py >logs/controller.log 2>&1` 启动唯一控制器，服务只在显存和端口空闲时启动。运行前请核实当前节点可用。创建 STOP 文件可终止本目录的实验。原 target12k 无须重新启动。
+以所有请求的客户端 mean TPOT 未舍入值严格小于 25 ms 和单卡输出 TPM 至少 15000 为目标。单卡 TPM 等于成功请求数乘以 1078 和 60，再除以总秒数和 16。十波全部成功、长度正确、零抢占、实测 K=5、平均接受长度与 4 之差小于 0.05 才验收。P95 只记录。运行 python3 report.py 复算，使用 python3 check_pages44.py runs/配置/档位 复核服务端计数。达标并释放服务后运行 python3 finalize15.py 打包。
 
-固定 122112/1078、DecodeBenchConnector kv_both 和 startup_fill、DFly K3 合成接受长度 4、TP2 DP8 EP16。按全部请求的客户端 mean TPOT 严格小于 25 ms、单卡输出 TPM 至少 15000、十波全部成功、零抢占判定。880 请求的旧基线为 24.93321 ms 和 12683.00 TPM。单卡吞吐按成功请求数乘以 1078 和 60，再除以总秒数和 16。正式验收还会从逐请求数据复算长度、计时并核对累计命中，P95 只记录。
+## 12 月 29 日 K5 对照
 
-wide56.patch 扩展 D576、词表投影和 Q BMM 的可用形状。先测每个 DP 组 13 或 14 条序列，对应 104 和 112 并发。第二轮启动前运行 tune56.py，单卡独立测试 52、56 行 INT8 投影。仅接受结果完全一致且中位耗时低于基线 98% 的配置。diag_profile52 记录各卡阶段时间和专家负载，用 python3 read52.py 汇总，不纳入验收。tune_hipc52.py 在后续服务启动之前筛选调度参数，候选文件不会自动应用到服务中。
-
-日志在 logs，原始数据在 runs。运行 python3 report.py 复算结果。首轮满足目标后控制器会释放服务，接着运行 python3 finalize15.py 为该轮打包。12 月 29 日已通过独立目录重建校验和 12 项离线验收边界检查。
+每请求校验 6 行，扩展 D576、词表投影、Q BMM 和索引分片。MQA 每组 2 行。首轮同一服务依次测 104、80、64、48 并发。第二轮前用 tune_k5.py 独立测试 INT8 投影，仅保留结果逐位相同且耗时中位数降低超过 2% 的方案。已在独立目录重建并逐文件比对 k5、wide56、运行计划及基准脚本。

@@ -56,6 +56,7 @@ def stop(record):
 def start(trial):
     wait_free()
     check()
+    assert trial['k']==5
     width=trial['k']+1
     seq=trial['seq']
     batch=trial.get('batch',seq*width)

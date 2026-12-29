@@ -24,7 +24,7 @@ assert load(base/'service.json') == load(long/'service.json')
 assert (dest/'bench_after.prom').exists() and (dest/'bench_before.prom').exists()
 row = read(path)
 assert r['pass'] and r['waves']==10 and r['cards']==16 and r['dp']==8
-assert row[6]<25 and row[10]>=15000 and r['k_effective']==3 and r['preemptions']==0
+assert row[6]<25 and row[10]>=15000 and r['k_effective']==5 and r['preemptions']==0
 assert abs(r['accept_length']-4)<0.05 and r['server_requests']==10*r['concurrency']
 subprocess.run(['python3','report.py'],check=True)
 with open('all.csv',encoding='utf-8-sig') as f:
@@ -47,11 +47,11 @@ script = load(base/'serve_d_126.sh')
 for flag in ('DecodeBenchConnector','"kv_role":"kv_both"','"startup_fill":true',
              '"synthetic_acceptance_length":4.0','/model_copy/Hy4-Channel-INT4-w4a8'):
     assert flag in script
-assert env['D_K']=='3' and env['D_DP']=='8' and env['D_TP']=='2'
+assert env['D_K']=='5' and env['D_DP']=='8' and env['D_TP']=='2'
 script = script[:script.index('if [[ ${D_TUNE_INT8')] + script[script.index('profile_args=()'):]
 exports = ['export '+k+'='+shlex.quote(v) for k,v in env.items() if not k.startswith('D_TUNE_')]
 exports.append('test -d "$D_OVERLAY/vllm" && test -d lt_wide && test -f "$D_MAP" || exit 1')
-script = script.replace('python3 lease.py check\nexport HY4_D_1228_ROOT="$PWD"', '\n'.join(exports))
+script = script.replace('python3 lease.py check\n[[ ${D_K:-5} == 5 ]] || exit 2\nexport HY4_D_1228_ROOT="$PWD"', '\n'.join(exports))
 assert 'lease.py' not in script and 'HY4_D_1228_ROOT' not in script
 manual = 'serve_'+name+'.sh'
 Path(manual).write_text(script)

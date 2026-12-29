@@ -2,6 +2,7 @@
 set -e
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 python3 lease.py check
+[[ ${D_K:-5} == 5 ]] || exit 2
 export HY4_D_1228_ROOT="$PWD"
 export P_NODE_IP=10.243.1.5
 export D_NODE_IP=10.243.1.5
@@ -35,12 +36,16 @@ export HCU_VLLM_HY4_STANDARD_DECODE_GRAPH=1
 export VLLM_USE_BREAKABLE_CUDAGRAPH=1
 D_COMPILATION_CONFIG=${D_COMPILATION_CONFIG:-'{"mode":0,"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[1,2,4,6,12,18,24,30,36,42,48,54,60,66]}'}
 export PYTHONPATH="$PWD/${D_OVERLAY:-overlay}"
-if [[ ${D_TUNE_INT8:-0} == 1 && ! -f lt56.ready ]]; then
-  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune56.py >logs/tune56.log 2>&1 || echo "See logs/tune56.log"
+if [[ ${D_TUNE_INT8:-0} == 1 && ! -f lt_k5.ready ]]; then
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_k5.py >logs/tune_k5.log 2>&1 || echo "See logs/tune_k5.log"
   python3 lease.py check
 fi
 if [[ ${D_HIPC52:-0} == 1 && ! -e hipc52.json ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_hipc52.py >logs/tune_hipc52.log 2>&1 || echo "See logs/tune_hipc52.log"
+  python3 lease.py check
+fi
+if [[ ${D_HIPC52:-0} == 1 && ! -e tiles52.json ]]; then
+  OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u place52.py >logs/place52.log 2>&1 || echo "See logs/place52.log"
   python3 lease.py check
 fi
 profile_args=()

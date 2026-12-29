@@ -1,0 +1,72 @@
+--- a/hcu_vllm_das/hy4_d576.py
++++ b/hcu_vllm_das/hy4_d576.py
+@@ -63,7 +63,7 @@
+ 
+ def sparse_entry(fallback):
+     def sparse(q, kv, indices, sm_scale, d_v=512, attn_sink=None, topk_length=None, out=None):
+-        if (not selected.get() and d_v == 512 and q.shape[0] <= 56
++        if (not selected.get() and d_v == 512 and q.shape[0] <= 84
+                 and resident_geometry(q, kv, indices)
+                 and (out is None or out.is_contiguous() and out.shape == (q.shape[0], 32, 512))):
+             from .block_mla import fused
+--- a/vllm/model_executor/layers/hy4_head.py
++++ b/vllm/model_executor/layers/hy4_head.py
+@@ -34,7 +34,7 @@
+ 
+ def apply(a, w):
+     m = a.shape[0]
+-    use = (m in (8, 9, 10, 11, 12, 13, 14, 32, 36, 40, 44, 48, 52, 56) and a.shape[1] == 6144 and w.shape == (60416, 6144)
++    use = (m in (8, 9, 10, 11, 12, 13, 14, 36, 42, 48, 54, 60, 66, 72, 78, 84) and a.shape[1] == 6144 and w.shape == (60416, 6144)
+            and a.dtype == w.dtype == torch.bfloat16 and a.is_cuda
+            and a.is_contiguous() and w.is_contiguous())
+     if not use:
+--- a/vllm/model_executor/layers/attention/hy4_q44.py
++++ b/vllm/model_executor/layers/attention/hy4_q44.py
+@@ -34,7 +34,7 @@
+ 
+ def query(a, w, out):
+     global _checked
+-    if not (a.shape[1] in (44, 48, 52, 56) and a.shape == (32, a.shape[1], 192) and w.shape == (32, 192, 512)
++    if not (a.shape[1] in (36, 42, 48, 54, 60, 66, 72, 78, 84) and a.shape == (32, a.shape[1], 192) and w.shape == (32, 192, 512)
+             and out.shape == (32, a.shape[1], 512) and a.is_cuda
+             and a.dtype == w.dtype == out.dtype == torch.bfloat16
+             and a.stride() == (256, 8192, 1) and w.stride() == (98304, 1, 192)
+--- a/vllm/v1/attention/backends/mla/indexer.py
++++ b/vllm/v1/attention/backends/mla/indexer.py
+@@ -960,7 +960,7 @@
+     instead of flattening to one single-token row per query, which re-reads
+     the KV tile once per row.
+     """
+-    if next_n == 4 and current_platform.is_rocm():
++    if next_n == 6 and current_platform.is_rocm():
+         return True  # HY4 grouped paged MQA in this isolated overlay
+     if not (current_platform.is_cuda() and has_deep_gemm()):
+         return next_n in (1, 2)
+--- a/vllm/model_executor/layers/sparse_attn_indexer.py
++++ b/vllm/model_executor/layers/sparse_attn_indexer.py
+@@ -857,7 +857,7 @@
+         # speculative batches and gather the selected indices before attention.
+         shard_index = (not needs_padded_path and not use_fp4_cache
+                        and dcp_world_size == 1 and candidate_blocks is None
+-                       and batch_size >= 2 and (batch_size % 2 == 0 or batch_size >= 5) and next_n == 4
++                       and batch_size >= 2 and (batch_size % 2 == 0 or batch_size >= 5) and next_n == 6
+                        and decode_metadata.indices is None and num_decode_tokens == num_padded_tokens
+                        and get_tensor_model_parallel_world_size() == 2 and not current_platform.is_xpu())
+         # seq_lens is always 2D: (B, next_n) for native spec decode, (B, 1)
+--- a/hcu_vllm_das/mqa_group.py
++++ b/hcu_vllm_das/mqa_group.py
+@@ -45,11 +45,11 @@
+     from vllm.v1.worker.workspace import current_workspace_manager
+     from vllm.logger import init_logger
+     b,n,h,d=q.shape
+-    if (n!=4 or (h,d)!=(32,128) or kv.shape[1]%64 or kv.element_size()!=1
++    if (n!=6 or (h,d)!=(32,128) or kv.shape[1]%64 or kv.element_size()!=1
+         or not kv.is_contiguous() or t.shape[1]*kv.shape[1]<length or t.stride(1)!=1
+         or q.stride(-1)!=1 or c.numel() not in (b,b*n) or w.stride(-1)!=1):
+-        if n==4: init_logger("vllm.hy4.mqa").info_once(f"HY4 MQA fallback {q.shape} {kv.shape} {kv.stride()} {w.stride()} {c.shape} {t.shape} {length}")
++        if n==6: init_logger("vllm.hy4.mqa").info_once(f"HY4 MQA fallback {q.shape} {kv.shape} {kv.stride()} {w.stride()} {c.shape} {t.shape} {length}")
+         return rocm_fp8_paged_mqa_logits_triton(q,kv,w,c,t,length)
+     init_logger('vllm.hy4.mqa').info_once('HY4 grouped index MQA active')
+     out,=current_workspace_manager().get_simultaneous(((b*n,length),torch.float32))
+-    return run(q,kv,w,c.contiguous(),t,out,4,64,128,4,2)
++    return run(q,kv,w,c.contiguous(),t,out,2,64,128,4,2)
