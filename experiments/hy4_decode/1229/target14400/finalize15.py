@@ -73,6 +73,8 @@ files = [service_log,'payloads.sha256',source,hashes,overlay+'_full.patch',env['
          'logs/controller.log','logs/tune.log','logs/'+name+'.log','logs/'+r['label']+'.log']
 if Path(overlay,'hcu_vllm_das/pair_rms.py').exists():
     files += ['libpair_rms.so','pair_rms.hip','build_pair.sh','logs/check_pair.log','logs/check_draft.log']
+if Path(overlay,'hcu_vllm_das/peer6.py').exists():
+    files += ['libpeer6.so','peer6.hip','peer6.py','logs/check_peer6.log','logs/route_test.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     tar.add(record,arcname='confirmed.json')
     for item in files:
