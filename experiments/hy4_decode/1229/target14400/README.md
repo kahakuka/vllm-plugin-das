@@ -53,3 +53,7 @@ best_9359.tar.gz 为服务端同名目录中已核验的 validated.tar.gz，含�
 
 ### 1229 k5_group54
 64 并发 640/640 成功，客户端 mean TPOT 24.85724600 ms、P95 25.168582 ms，单卡 9370.09233 TPM，RPS 2.31789544，平均接受 3.98893，零抢占。72 并发三波 25.5152 ms 不合格。best_9370.tar.gz 包含复现脚本及逐请求结果。
+
+### 1229 pair54
+
+在 group54 基础上用 bash build_pair.sh 编译 gfx938 内核。check_pair.py 比较 Q、KV、INT8 和尺度，check_draft.py 同时覆盖并列、无穷及 NaN。验证日志见 probes_width.tar.gz。python3 build_pair54.py 生成服务侧改动，限原模型已验证的形状和精度。

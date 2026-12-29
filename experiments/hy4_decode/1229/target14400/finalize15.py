@@ -71,6 +71,8 @@ files = [service_log,'payloads.sha256',source,hashes,overlay+'_full.patch',env['
          'restore.sh','bench_token_ids.py','sweep.py','lease.py','metrics.py','report.py',
          'verify_k5.py','check_pages44.py','waves.py','latency44.py','confirmed.csv','all.csv','long_pass.csv','results.jsonl',
          'logs/controller.log','logs/tune.log','logs/'+name+'.log','logs/'+r['label']+'.log']
+if Path(overlay,'hcu_vllm_das/pair_rms.py').exists():
+    files += ['libpair_rms.so','pair_rms.hip','build_pair.sh','logs/check_pair.log','logs/check_draft.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     tar.add(record,arcname='confirmed.json')
     for item in files:

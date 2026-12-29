@@ -45,17 +45,30 @@ if [[ "$D_OVERLAY" == tiled72 ]]; then
   grep -q "^verified mask72" logs/check_tiled72.log
 fi
 if [[ "$D_OVERLAY" == tiled72 && ! -e logs/check_value.log ]]; then bash preflight_value.sh; fi
-if [[ "$D_OVERLAY" == vproj72 || "$D_OVERLAY" == group54 ]]; then
+if [[ "$D_OVERLAY" == vproj72 || "$D_OVERLAY" == group54 || "$D_OVERLAY" == pair54 ]]; then
   bash preflight_hybrid.sh
   grep -q "^verified mask72" logs/check_tiled72.log
   grep -q "^verified vproj72" logs/check_value.log
 fi
-if [[ "$D_OVERLAY" == group54 ]]; then
+if [[ "$D_OVERLAY" == group54 || "$D_OVERLAY" == pair54 ]]; then
   cmp ihc_group.py "$D_OVERLAY/hcu_vllm_das/ihc_group.py"
   grep -q '^validated' logs/tune54.log
   for m in 24 27 30 36; do grep -q '^verified' logs/group$m.log; done
 fi
 if [[ "$D_OVERLAY" == group54 && ! -e logs/heads48.log ]]; then bash preflight_heads.sh; fi
+if [[ "$D_OVERLAY" == group54 && ! -e logs/check_pair.log ]]; then
+  bash preflight_width.sh &
+  width_pid=$!
+  PYTHONPATH="$PWD/group54" HIP_VISIBLE_DEVICES=9 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none timeout 95 python3 -u check_pair.py >logs/check_pair.log 2>&1 || echo "Exclude pair_rms"
+  wait "$width_pid"
+fi
+if [[ "$D_OVERLAY" == pair54 ]]; then
+  cmp pair_rms.py "$D_OVERLAY/hcu_vllm_das/pair_rms.py"
+  cmp draft_top.py "$D_OVERLAY/hcu_vllm_das/draft_top.py"
+  test -s libpair_rms.so
+  grep -q '^verified draft' logs/check_draft.log
+  for m in 48 54 60 66 72; do grep -q "^verified pair $m " logs/check_pair.log; done
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
