@@ -54,7 +54,7 @@
   "vllm/model_executor/layers/logits_processor.py": "061baa564f32deb47756c00bc657a84862a1b8164ee599ed6013a7b0831c8523",
   "vllm/model_executor/layers/sparse_attn_indexer.py": "fad83fed7d4241146fec5064c4c9e6b3ca826d0c7a5f48a284066b81db271132",
   "vllm/models/hy_v4/amd/model.py": "47486575cfd77dbb769012573938e78e6be6d7792513077e2169f31ea76b7c3c",
-  "vllm/models/hy_v4/nvidia/moe.py": "826b00b74d2e6e64182f0f8afa44a7fa1833053f1d732b5f9697e6b985600074",
+  "vllm/models/hy_v4/nvidia/moe.py": "852b2adc7d3cdfbdafa6185f7d341246545ad94c7bfaaac0dd8f6175b6c4f4f9",
   "vllm/v1/attention/backends/mla/flashmla_sparse.py": "90197c49a7bf60b56d3c244fea07d27f67933ae7a97d4b2c7f8270bb0d4c0a2a",
   "vllm/v1/attention/backends/mla/indexer.py": "f7fd53a02560e68409287fe8bcd651acc6589219250a79da85e531cea61737fb",
   "vllm/v1/core/block_pool.py": "f7876f72dde7c2d5612438fc0790fb908d828f2d7bc6698ffd3da1f521776042",

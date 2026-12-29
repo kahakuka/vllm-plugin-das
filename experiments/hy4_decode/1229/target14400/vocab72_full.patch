@@ -3082,15 +3082,22 @@
          )
          self.act_fn = SiluAndMul()
  
-@@ -128,6 +130,7 @@
+@@ -128,6 +130,14 @@
              prefix=f"{prefix}.gate",
          )
  
++        from vllm.model_executor.layers.fused_moe.router.gate_linear import (
++            _GateLinearMethod, UnquantizedLinearMethod,
++        )
++        if type(self.gate.quant_method) is UnquantizedLinearMethod:
++            self.gate.quant_method = _GateLinearMethod()
++        if not isinstance(self.gate.quant_method, _GateLinearMethod):
++            raise RuntimeError("Expected an unquantized HY4 gate")
 +        self.gate._hy4_rows = 36
          self.shared_experts: HYV4FeedForward | None
          if config.num_shared_experts > 0:
              self.shared_experts = HYV4FeedForward(
-@@ -150,7 +153,7 @@
+@@ -150,7 +160,7 @@
          moe_swiglu_limit = float(raw_swiglu_limit) if use_swiglu_clamp else None
  
          self.experts = FusedMoEFactory(
@@ -3099,7 +3106,7 @@
              top_k=top_k,
              hidden_size=config.hidden_size,
              intermediate_size=intermediate_size,
-@@ -182,9 +185,13 @@
+@@ -182,9 +192,13 @@
  
          # router_logits: (num_tokens, n_experts); the gate stores fp32 weights
          # and emits fp32 logits, so no explicit upcast is needed here.

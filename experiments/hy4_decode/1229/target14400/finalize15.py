@@ -95,6 +95,8 @@ if overlay=='vocab72':
     files += ['build_vocab72.py','tune_head72.py','logs/head72.log','logs/head12.log']
 if overlay in ('ahead72','vocab72'):
     files += ['build_ahead72.py','logs/ihc_prefetch36.log']
+if overlay in ('jointmm72','ahead72','vocab72'):
+    files += ['enable_gate_hook.py']
 if overlay.startswith(('frontmm','jointmm','ahead72','vocab72')):
     files += ['build_router_mm.py','logs/router_mm.log','tune_router_mm.py']
 if overlay.startswith('front'):
