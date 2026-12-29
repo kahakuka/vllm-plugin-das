@@ -257,3 +257,6 @@ peer12 与共享专家下投影组合。88、80 并发短测 mean TPOT 分别为
 ### TP2 量化通信对照
 
 运行 hipcc -std=c++17 -O3 --offload-arch=gfx938 -fPIC -shared -x hip tp_quant.hip -o libtp_quant.so 编译测试库。probe_tp_quant.py 在八对卡上比较量化数据与 FP32 缩放值，并在图重放中测时。仅作为预检。保留 peer16、peer17 的校验和计时。
+
+### 1230 k5_reserve60 分段图投影实验
+在指定尺寸的 QKV 预热时预留 96 个 hipBLASLt 句柄，保留原上限。启动前针对 96 个独立子图、两类投影和六次变换输入逐元素验证，未通过则排除此方案。用日志计数区分各尺寸图捕获时实际启用与回退的次数。

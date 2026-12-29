@@ -17,14 +17,18 @@ assert overlay.is_dir() and overlay.name == name
 changes = {}
 with open(name+'_full.patch', 'w') as out:
     for package in packages:
-        for path in sorted((overlay/package).rglob('*.py')):
+        paths = list((overlay/package).rglob('*.py'))
+        if package == 'hcu_adapter':
+            paths.append(overlay/package/'kernels/int8_scaled_mm_cpp.cpp')
+        for path in sorted(paths):
             rel = path.relative_to(overlay)
             base = site/rel
             src = base.read_bytes() if base.exists() else b''
             dst = path.read_bytes()
             if src == dst:
                 continue
-            compile(dst,str(rel),'exec')
+            if path.suffix=='.py':
+                compile(dst,str(rel),'exec')
             changes[str(rel)] = hashlib.sha256(dst).hexdigest()
             out.writelines(difflib.unified_diff(src.decode().splitlines(True),dst.decode().splitlines(True),
                 'a/'+str(rel) if base.exists() else '/dev/null','b/'+str(rel)))

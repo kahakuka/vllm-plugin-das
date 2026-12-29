@@ -87,6 +87,8 @@ if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
     files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
 if 'start_hy4_aux' in Path(overlay,'vllm/model_executor/layers/fused_moe/runner/shared_experts.py').read_text():
     files += ['logs/route_aux.log','route_aux.py','build_aux60.py']
+if 'const size_t reserve=' in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_cpp.cpp').read_text():
+    files += ['build_reserve.py','check_reserve.py','logs/check_reserve.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     tar.add(record,arcname='confirmed.json')
     for item in files:
