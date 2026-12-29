@@ -264,6 +264,20 @@ if [[ "$D_OVERLAY" == wide9 && ! -e logs/order_mqa5.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == wide9 && ! -e logs/shared_4096_6144.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    pids=()
+    for n in 4096 6144; do
+      k=6144
+      if [[ "$n" == 6144 ]]; then k=2048; fi
+      HIP_VISIBLE_DEVICES=$((n/2048)) timeout -k 10 150 python3 -u tune_proj_tile.py "$n" "$k" shared >"logs/shared_${n}_$k.log" 2>&1 &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete shared projection test"; done
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')

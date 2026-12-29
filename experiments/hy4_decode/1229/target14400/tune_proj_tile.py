@@ -77,7 +77,8 @@ def tune(m,n,k):
             print('verified',m,n,k,p,round(median(ratios),4),round(max(ratios),4),flush=True)
 
 torch.manual_seed(2913)
-n,k=map(int,sys.argv[1:])
-for m in (54,48,60,66):
+n,k=map(int,sys.argv[1:3])
+rows=(24,27,30,33) if sys.argv[3:]==['shared'] else (54,48,60,66)
+for m in rows:
     tune(m,n,k)
 print('complete',n,k)
