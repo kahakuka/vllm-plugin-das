@@ -1154,6 +1154,14 @@ if [[ "$D_OVERLAY" == blend72 ]]; then
   fi
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == blend72 && ! -e logs/cast36.log ]]; then
+  OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HIP_VISIBLE_DEVICES=0 timeout -k 10 65 python3 -u tune_cast36.py >logs/cast36.log 2>&1 || echo "Exclude cast36"
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == blend72 && ! -e logs/load72.log ]]; then
+  PYTHONPATH="$PWD/blend72" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HIP_VISIBLE_DEVICES=0 timeout -k 10 150 python3 -u tune_load72.py >logs/load72.log 2>&1 || echo "Exclude tiled KV loads"
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
