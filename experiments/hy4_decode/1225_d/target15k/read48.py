@@ -32,3 +32,13 @@ for file in sorted(root.glob('loads44_00_*.npy')):
     valid = ((series >= 0).all(axis=(1, 2)) & (series[..., -1] < 500).all(axis=1))
     if valid.any():
         print(step, valid.sum(), *(f'{v:.3f}' for v in np.median(series[valid].mean(1), axis=0)))
+
+        # Medians across full steps. All intervals use the same rank's clock.
+        sub = np.stack([span(a,b) for a,b in ((8,9),(9,10),(10,11),(11,12),(12,14))],axis=-1)
+        print("  dispatch+other up activation down combine+other",
+              np.round(np.median(sub[valid].mean(1),axis=0)/25000,3))
+        draft = t[valid,:,78,1:15]
+        intervals = np.diff(draft.astype(np.int64),axis=2)
+        if (intervals>=0).all():
+            print("  prepare embed DFly (correct sample)x5",
+                  np.round(np.median(intervals.mean(1),axis=0)/25000,3))

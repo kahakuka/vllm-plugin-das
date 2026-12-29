@@ -54,6 +54,18 @@ if [[ ${D_HIPC52:-0} == 1 && ! -e tiles52.json ]]; then
   OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u place52.py >logs/place52.log 2>&1 || echo "See logs/place52.log"
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == profile48 && ! -e logs/check_mqa_48.log ]]; then
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_mqa_48.py >logs/check_mqa_48.log 2>&1 || echo "See logs/check_mqa_48.log"
+  python3 lease.py check
+fi
+if [[ ${D_TUNE_HIPC48:-0} == 1 && -f logs/profile48/loads44_15_00768.npy ]]; then
+  if [[ ! -e hipc48.json ]]; then
+    HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_hipc52.py 48 >logs/tune_hipc48.log 2>&1 || echo "See logs/tune_hipc48.log"
+    python3 lease.py check
+  fi
+  OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -u place48.py >logs/place48.log 2>&1 || echo "See logs/place48.log"
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')

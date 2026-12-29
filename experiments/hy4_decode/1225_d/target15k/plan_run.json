@@ -81,13 +81,14 @@
       "D_MAP": "tiles.json",
       "D_DRAFT_EAGER": "false",
       "D_QUEUES": "2",
-      "D_INTERVAL": "4"
+      "D_INTERVAL": "4",
+      "D_TUNE_HIPC48": "1"
     },
     "tiers": [
       "16x1",
       "slot64x3",
-      "slot62x3",
-      "56x3"
+      "64x3",
+      "slot62x3"
     ]
   },
   {

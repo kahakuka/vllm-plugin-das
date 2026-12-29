@@ -1,15 +1,16 @@
 """Tune vendor HIPC persistent scheduling with observed TP2 rank loads."""
 import json
+import sys
 from pathlib import Path
 from statistics import median
 import numpy as np
 from lease import check
 
 
-def sample(step):
-    rows = np.stack([np.load(f'logs/profile52/loads44_{i:02d}_{step:05d}.npy')[:, 1:78]
+def sample(step, width):
+    rows = np.stack([np.load(f'logs/profile{width}/loads44_{i:02d}_{step:05d}.npy')[:, 1:78]
                      for i in range(16)], axis=2)
-    rows = rows[(rows.sum(axis=(2, 3)) == 416*8).all(1)].reshape(-1, 16, 16)
+    rows = rows[(rows.sum(axis=(2, 3)) == width*8*8).all(1)].reshape(-1, 16, 16)
     rng = np.random.default_rng(step)
     cases = []
     for i, j in enumerate(rng.choice(len(rows), 32, replace=False)):
@@ -19,12 +20,12 @@ def sample(step):
     return np.stack(cases).astype(np.int32)
 
 
-def tune(n, k, hint, train, test):
+def tune(n, k, hint, train, test, width):
     import torch
     from deepgemm import m_grouped_w4a8_gemm_nt_masked_hipc as gemm
     from deepgemm.configs.w4a8_masked_hipc import select_w4a8_hipc_masked_config as config
 
-    e, m = 16, 832
+    e, m = 16, width*16
     a = (torch.randint(-127, 128, (e, m, k), dtype=torch.int8), torch.rand(e, m, 1)/100)
     b = (torch.randint(-127, 128, (e, n, k//2), dtype=torch.int8), torch.rand(e, n, 1)/100)
     out = torch.empty(e, m, n, dtype=torch.bfloat16)
@@ -85,12 +86,16 @@ def tune(n, k, hint, train, test):
 
 if __name__ == '__main__':
     check()
+    width = int(sys.argv[1]) if sys.argv[1:] else 52
+    assert width in (48, 52)
     import torch
     torch.manual_seed(1229)
     torch.set_default_device('cuda')
     def data(s1, s2):
-        return list(torch.tensor(np.concatenate((sample(s1)[:16], sample(s2)[:16]))))
+        return list(torch.tensor(np.concatenate((sample(s1, width)[:16], sample(s2, width)[:16]))))
     train, test = data(384, 512), data(640, 768)
-    choices = [tune(n, k, h, train, test) for n, k, h in [(4096, 6144, 16), (6144, 2048, 16)]]
+    choices = [tune(n, k, h, train, test, width) for n, k, h in [(4096, 6144, 16), (6144, 2048, 16)]]
     print('validated', choices)
-    Path('hipc52.json').write_text(json.dumps(choices))
+    tmp = Path(f'hipc{width}.tmp')
+    tmp.write_text(json.dumps(choices))
+    tmp.replace(f'hipc{width}.json')

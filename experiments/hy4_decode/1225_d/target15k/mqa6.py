@@ -37,10 +37,10 @@ def _six(Q,K,S,W,C,T,O,sqb,sqn,sqh,sk,sw,st,so,
         tl.store(O+col[:,None]+(row+tl.arange(0,4)[None,:])*so,y4,mask=col[:,None]<e4[None,:])
         tl.store(O+col[:,None]+(row+4+tl.arange(0,2)[None,:])*so,y2,mask=col[:,None]<e2[None,:])
 
-def run6(q,kv,w,c,t,out,splits,warps):
+def run6(q,kv,w,c,t,out,splits,warps,stages=2):
     b,n,h,d=q.shape
     assert (n,h,d)==(6,32,128) and kv.shape[1]%64==0 and c.numel() in (b,b*n)
     _six[(b,splits)](q,kv.view(q.dtype),kv.view(torch.float32),w,c,t,out,
         *q.stride()[:3],kv.stride(0),w.stride(0),t.stride(0),out.stride(0),
-        out.shape[1],kv.shape[1],splits,c.numel()==b*n,num_warps=warps,num_stages=2)
+        out.shape[1],kv.shape[1],splits,c.numel()==b*n,num_warps=warps,num_stages=stages)
     return out
