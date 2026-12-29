@@ -51,6 +51,15 @@ async def run(label, tiers, *, manual=False):
         extra_tiers = root/'extra_tiers.json'
         if extra_tiers.exists():
             tiers[1:1] = [t for t in json.loads(extra_tiers.read_text()) if t not in tiers]
+        latency_search=False
+        if not manual and not label.endswith('_confirm') and not label.startswith('diag_'):
+            for trial in json.loads(Path('plan.json').read_text()):
+                if trial['name']==label and trial.get('latency_search'):
+                    from latency_plan import should_run
+                    tiers = trial['tiers']
+                    latency_search=True
+                    print('latency search',tiers,flush=True)
+                    break
         tried = []
         for spec in tiers:
             check_lease()
@@ -76,6 +85,8 @@ async def run(label, tiers, *, manual=False):
             key = spec.split('_')[-1]
             slots = key.startswith('slot')
             c, waves = map(int, key.removeprefix('slot').split('x'))
+            if latency_search and waves==3 and not should_run(c,tried):
+                continue
             dest = root / ('c'+spec)
             dest.mkdir()
             args = SimpleNamespace(endpoint=url, out=dest, pin_dp=True,offset=0,fixed_slots=slots)

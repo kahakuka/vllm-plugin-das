@@ -45,10 +45,15 @@ if [[ "$D_OVERLAY" == tiled72 ]]; then
   grep -q "^verified mask72" logs/check_tiled72.log
 fi
 if [[ "$D_OVERLAY" == tiled72 && ! -e logs/check_value.log ]]; then bash preflight_value.sh; fi
-if [[ "$D_OVERLAY" == vproj72 ]]; then
+if [[ "$D_OVERLAY" == vproj72 || "$D_OVERLAY" == group54 ]]; then
   bash preflight_hybrid.sh
   grep -q "^verified mask72" logs/check_tiled72.log
   grep -q "^verified vproj72" logs/check_value.log
+fi
+if [[ "$D_OVERLAY" == group54 ]]; then
+  cmp ihc_group.py "$D_OVERLAY/hcu_vllm_das/ihc_group.py"
+  grep -q '^validated' logs/tune54.log
+  for m in 24 27 30 36; do grep -q '^verified' logs/group$m.log; done
 fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then

@@ -120,11 +120,14 @@
     },
     "tiers": [
       "16x1",
-      "96x3",
-      "80x3",
+      "64x3",
       "72x3",
-      "64x3"
-    ]
+      "80x3",
+      "96x3",
+      "56x3",
+      "48x3"
+    ],
+    "latency_search": true
   },
   {
     "name": "k5_tight48",
@@ -143,15 +146,17 @@
     "tiers": [
       "16x1",
       "64x3",
-      "60x3"
-    ]
+      "56x3",
+      "48x3"
+    ],
+    "latency_search": true
   },
   {
-    "name": "k5_vproj72",
+    "name": "k5_group54",
     "k": 5,
-    "seq": 12,
+    "seq": 9,
     "env": {
-      "D_OVERLAY": "vproj72",
+      "D_OVERLAY": "group54",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
@@ -162,9 +167,11 @@
     },
     "tiers": [
       "16x1",
-      "96x3",
-      "80x3",
-      "72x3"
-    ]
+      "64x3",
+      "72x3",
+      "56x3",
+      "48x3"
+    ],
+    "latency_search": true
   }
 ]

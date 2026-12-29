@@ -88,10 +88,13 @@ def results():
 def confirm(name):
     from report import read
     valid = [r for r in results() if r['label']==name and r['latency_ok'] and r['waves']==3
-             and r['k_effective']==5 and r['cards']==16 and r['dp']==8 and r['tpm']>=9050]
+             and r['k_effective']==5 and r['cards']==16 and r['dp']==8 and r['mean_tpot_ms']<25]
     if not valid:
         return
     best = max(valid,key=lambda r:r['tpm'])
+    if best['tpm']<9050 and any(r['waves']==10 and r['latency_ok'] and r['tpm']>=best['tpm']
+                                for r in results()):
+        return
     tier = ('slot' if best['fixed_slots'] else '') + str(best['concurrency'])+'x10'
     label = name+'_confirm'
     measure(label,[tier])
