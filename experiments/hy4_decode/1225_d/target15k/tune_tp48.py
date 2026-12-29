@@ -61,7 +61,8 @@ def worker(rank, path):
 
 
 def compare():
-    values = {n:[] for n in (0, 2, 4, 8)}
+    channels_to_test = (0, 32, 48, 64) if os.getenv("D_TUNE_TP48") == "wide" else (0, 2, 4, 8)
+    values = {n:[] for n in channels_to_test}
     with tempfile.TemporaryDirectory() as folder:
         for phase in (0, 1):
             check()

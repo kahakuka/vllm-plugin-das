@@ -72,8 +72,10 @@ if [[ ${D_TUNE_MLA48:-0} == 1 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_mla48.py >logs/tune_mla48.log 2>&1 || echo "See logs/tune_mla48.log"
   python3 lease.py check
 fi
-if [[ ${D_TUNE_TP48:-0} == 1 ]]; then
-  OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_tp48.py >logs/tune_tp48.log 2>&1 || echo "See logs/tune_tp48.log"
+if [[ ${D_TUNE_TP48:-0} == 1 || ${D_TUNE_TP48:-0} == wide ]]; then
+  tp_log=logs/tune_tp48.log
+  if [[ $D_TUNE_TP48 == wide ]]; then tp_log=logs/tune_tp48_wide.log; fi
+  OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_tp48.py >"$tp_log" 2>&1 || echo "See $tp_log"
   python3 lease.py check
 fi
 if [[ "$D_OVERLAY" == gather48 ]]; then

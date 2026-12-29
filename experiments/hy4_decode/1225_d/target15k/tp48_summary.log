@@ -1,0 +1,20 @@
+pair 0 channels 0 {'scatter': 20.716, 'gather': 19.648, 'index': 16.346} estimated_us 3434.95
+pair 1 channels 2 {'scatter': 147.315, 'gather': 133.601, 'index': 91.715} estimated_us 23464.83
+pair 2 channels 4 {'scatter': 78.824, 'gather': 71.998, 'index': 50.326} estimated_us 12619.81
+pair 3 channels 8 {'scatter': 44.888, 'gather': 41.528, 'index': 30.574} estimated_us 7265.51
+pair 4 channels 0 {'scatter': 21.188, 'gather': 19.721, 'index': 16.516} estimated_us 3480.31
+pair 5 channels 2 {'scatter': 148.038, 'gather': 134.571, 'index': 92.239} estimated_us 23605.67
+pair 6 channels 4 {'scatter': 79.17, 'gather': 71.988, 'index': 50.32} estimated_us 12645.57
+pair 7 channels 8 {'scatter': 45.002, 'gather': 41.72, 'index': 30.694} estimated_us 7291.47
+pair 0 channels 2 {'scatter': 147.591, 'gather': 133.164, 'index': 91.32} estimated_us 23444.53
+pair 1 channels 4 {'scatter': 78.669, 'gather': 71.596, 'index': 50.129} estimated_us 12572.98
+pair 2 channels 8 {'scatter': 44.908, 'gather': 41.639, 'index': 30.513} estimated_us 7274.38
+pair 3 channels 0 {'scatter': 20.642, 'gather': 19.693, 'index': 16.409} estimated_us 3433.97
+pair 4 channels 2 {'scatter': 147.989, 'gather': 134.424, 'index': 92.195} estimated_us 23589.7
+pair 5 channels 4 {'scatter': 79.547, 'gather': 72.139, 'index': 50.415} estimated_us 12688.12
+pair 6 channels 8 {'scatter': 44.947, 'gather': 41.792, 'index': 30.644} estimated_us 7291.78
+pair 7 channels 0 {'scatter': 20.682, 'gather': 19.688, 'index': 16.455} estimated_us 3437.59
+channels 0 median_us 3436.27 worst_us 3480.31
+channels 2 median_us 23527.27 worst_us 23605.67
+channels 4 median_us 12632.69 worst_us 12688.12
+channels 8 median_us 7282.93 worst_us 7291.78
