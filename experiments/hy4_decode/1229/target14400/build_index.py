@@ -4,8 +4,8 @@ import shutil
 import sys
 
 src,dst=sys.argv[1:]
-assert src=='rotary60' and Path(dst).name==dst
-lines=Path('logs/check_index2.log').read_text().splitlines()
+assert src in ('rotary60','aux60','prefetch60') and Path(dst).name==dst
+lines=Path('logs/check_index3.log').read_text().splitlines()
 assert 'complete index rotation' in lines
 best={}
 for line in lines:

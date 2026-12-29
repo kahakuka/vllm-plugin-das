@@ -81,7 +81,10 @@ if Path(overlay,'hcu_vllm_das/peer6.py').exists():
 if Path(overlay,'hcu_vllm_das/strided_rotary.py').exists():
     files += ['logs/retry_rotary.log','check_rotary.py','build_strided.py','strided_rotary.py']
 if Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
-    files += ['logs/check_index2.log','check_index.py','build_index.py','index_rotate.py']
+    files += ['logs/check_index3.log','check_index.py','build_index.py','index_rotate.py']
+if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
+    files += ['apply_prefetch.py','ihc_prefetch.py','tune_ihc_prefetch.py','ihc_group.py']
+    files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
 if 'start_hy4_aux' in Path(overlay,'vllm/model_executor/layers/fused_moe/runner/shared_experts.py').read_text():
     files += ['logs/route_aux.log','route_aux.py','build_aux60.py']
 with tarfile.open('validated.tar.gz','w:gz') as tar:

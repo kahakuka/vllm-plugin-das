@@ -61,6 +61,8 @@ for m in (60,54,66,48):
             if i==2:q.fill_(1.)
             if i==3:q.mul_(.00001)
             if i==4:q.mul_(64.)
+            if i==5:q.mul_(1.e-12)
+            if i==6:q.mul_(1.e-9)
             base.replay()
             trial.replay()
             diff=[(x.view(torch.uint8)!=y.view(torch.uint8)).sum().item() for x,y in zip(ref,out)]
