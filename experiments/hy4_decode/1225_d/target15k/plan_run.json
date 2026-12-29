@@ -42,6 +42,25 @@
     ]
   },
   {
+    "name": "diag_profile78",
+    "k": 5,
+    "seq": 13,
+    "env": {
+      "D_OVERLAY": "profile78",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "104x3"
+    ]
+  },
+  {
     "name": "k5_c96",
     "k": 5,
     "seq": 12,

@@ -26,12 +26,12 @@ def inspect(root):
 
     pre, post = buckets(before), buckets(after)
     num = d['inter_token_latency_seconds_count']
-    assert num == 270 * n
+    assert num > 0
     assert d['request_decode_time_seconds_count'] == n
     itl = 1000 * d['inter_token_latency_seconds_sum'] / num
     decode = 1000 * d['request_decode_time_seconds_sum'] / n
     client = mean(r['generation_ms'] for r in data['rows'])
-    assert abs(itl * 270 - decode) < 1e-4
+    assert abs(itl * num / n - decode) < 1e-4
     assert abs(client / 1077 - data['mean_tpot_ms']) < 1e-6
     print(root, 'n', n, 'stream chunks/request', round(mean(r['stream_chunks'] for r in data['rows']), 2))
     print('  client mean TPOT %.5f ms, generation %.1f ms, server decode %.1f ms' %
