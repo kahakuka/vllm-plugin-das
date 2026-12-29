@@ -34,7 +34,8 @@ def worker(rank, folder, split):
             scores = torch.randn(24,256)
             scores[:,:16] += bias
             weights,ids = scores.topk(8)
-            ids = ids.to("cuda",torch.int32)
+            # The installed DeepEP 16-rank kernel requires torch::kInt64.
+            ids = ids.cuda()
             weights = weights.softmax(1).cuda()
 
             def send():

@@ -218,7 +218,8 @@
       "D_DRAFT_EAGER": "false",
       "D_QUEUES": "2",
       "D_INTERVAL": "4",
-      "D_TUNE_ORDER": "1"
+      "D_TUNE_ORDER": "1",
+      "D_TUNE_EP48": "1"
     },
     "tiers": [
       "16x1",
