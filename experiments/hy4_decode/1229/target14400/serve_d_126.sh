@@ -105,6 +105,20 @@ if [[ "$D_OVERLAY" == high66 ]]; then
   for m in 60 66; do grep -q '^validated' logs/tune$m.log; done
   grep -q '^verified (False, 4, 12, 1)' logs/group33.log
 fi
+if [[ "$D_OVERLAY" == high66 && ! -e logs/check_peer6.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer6.py >logs/check_peer6.log 2>&1 || echo "Exclude peer6"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer6.log; then
+      timeout -k 15 195 python3 -u route_test.py >logs/route_test.log 2>&1 || echo "Exclude replay"
+    fi
+  )
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == high66 && ! -e logs/wave54.log ]]; then
+  bash preflight_wave.sh
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
