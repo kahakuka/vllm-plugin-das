@@ -4,6 +4,13 @@ python3 lease.py check
 if [[ "$D_OVERLAY" == hybrid72 && ! -e logs/check_tiled72.log ]]; then
     HIP_VISIBLE_DEVICES=6 timeout -k 10 180 python3 -u tune_value72.py >logs/tune_value72.log 2>&1 &
     value_pid=$!
+    merge_pids=()
+    for pair in '3 48' '4 72'; do
+        read -r gpu rows <<<"$pair"
+        PYTHONPATH="$PWD/tiled72" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES="$gpu" timeout -k 10 145 python3 -u tune_merge72.py "$rows" >"logs/tune_merge$rows.log" 2>&1 &
+        merge_pids+=("$!")
+    done
+    for pid in "${merge_pids[@]}"; do wait "$pid" || echo "Exclude merge"; done
     PYTHONPATH="$PWD/tiled72" VLLM_PLUGINS=none HCU_ADAPTER_HOST=none HIP_VISIBLE_DEVICES=5 timeout -k 10 125 python3 -u check_mask72.py >logs/check_tiled72.log 2>&1 || echo "Exclude tiled72"
     wait "$value_pid" || echo "Exclude value72"
 fi

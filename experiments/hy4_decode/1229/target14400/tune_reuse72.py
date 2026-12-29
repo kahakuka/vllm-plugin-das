@@ -42,11 +42,11 @@ def time_case(fn):
         if gtype:
             q.normal_()
             ids.random_(0,122112)
-            ids.view(12,6,2048)[:,1:,:1536] = ids.view(12,6,2048)[:,:1,:1536].clone()
-            ids.view(12,6,2048).add_(offset)
+            ids.view(-1,6,2048)[:,1:,:1536] = ids.view(-1,6,2048)[:,:1,:1536].clone()
+            ids.view(-1,6,2048).add_(offset)
         else:
             ids.random_(0,122112)
-            ids.view(12,6,2048).add_(offset)
+            ids.view(-1,6,2048).add_(offset)
         counts.random_(0,2049)
         counts[0]=0
         ids[1,0,0]=-1

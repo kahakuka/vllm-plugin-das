@@ -125,5 +125,25 @@
       "72x3",
       "64x3"
     ]
+  },
+  {
+    "name": "k5_tight48",
+    "k": 5,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "tiled72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "64x3",
+      "60x3"
+    ]
   }
 ]

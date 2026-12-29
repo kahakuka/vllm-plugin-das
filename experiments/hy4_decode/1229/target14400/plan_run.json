@@ -1,0 +1,149 @@
+[
+  {
+    "name": "diag_profile72",
+    "k": 5,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "profile72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "96x3"
+    ]
+  },
+  {
+    "name": "k5_wide72",
+    "k": 5,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "wide72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "96x3",
+      "80x3",
+      "72x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "k5_hipc72",
+    "k": 5,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "hipc72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "96x3",
+      "88x3"
+    ]
+  },
+  {
+    "name": "k5_mid72",
+    "k": 5,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "mid72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "80x3",
+      "72x3",
+      "68x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "k5_rank72",
+    "k": 5,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "hybrid72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "rank72.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "96x3",
+      "80x3",
+      "72x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "k5_tiled72",
+    "k": 5,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "tiled72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "96x3",
+      "80x3",
+      "72x3",
+      "64x3"
+    ]
+  },
+  {
+    "name": "k5_tight48",
+    "k": 5,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "tiled72",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "64x3",
+      "60x3"
+    ]
+  }
+]
