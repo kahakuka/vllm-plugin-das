@@ -1,0 +1,76 @@
+"""Recheck the ten-wave result and export the exact winning configuration."""
+import csv
+import hashlib
+import json
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import tarfile
+
+from report import read
+
+def load(path):
+    return Path(path).read_text()
+
+r = json.loads(load('confirmed.json'))
+name = r['label'].removesuffix('_confirm')
+base = Path('runs') / name
+long = Path('runs') / r['label']
+dest = long / ('c'+r['tier'])
+path = dest/'summary.json'
+assert r == json.loads(load(path))
+assert load(base/'service.json') == load(long/'service.json')
+assert (dest/'bench_after.prom').exists() and (dest/'bench_before.prom').exists()
+assert load(base/'active_config.json') == load(long/'active_config.json')
+service_log = Path('logs') / Path(json.loads(load(base/'service.json'))['log']).name
+payload_hashes = json.loads(load('payloads/ready')) + json.loads(load('payloads/extra.json'))['extra']
+inputs = json.loads(load(dest/'inputs.json'))
+assert len(set(payload_hashes)) == len(payload_hashes) == inputs['available']
+for i, digest in enumerate(payload_hashes):
+    assert hashlib.sha256(Path('payloads', str(i)).read_bytes()).hexdigest() == digest
+Path('payloads.sha256').write_text(''.join(f'{digest}  payloads/{i}\n' for i, digest in enumerate(payload_hashes)))
+row = read(path)
+assert r['pass'] and r['waves']==10 and r['cards']==16 and r['dp']==8
+assert row[6]<25 and row[10]>=14400 and r['k_effective']==5 and r['preemptions']==0
+assert abs(r['accept_length']-4)<0.05 and r['server_requests']==10*r['concurrency']
+subprocess.run(['python3','report.py'],check=True)
+with open('all.csv',encoding='utf-8-sig') as f:
+    head = next(csv.reader(f))
+with open('confirmed.csv','w',encoding='utf-8-sig',newline='') as f:
+    csv.writer(f).writerows([head,row])
+
+env = json.loads(load(base/'env.json'))
+overlay = env['D_OVERLAY']
+subprocess.run(['python3','package_overlay.py',overlay],check=True)
+hashes = overlay+'_hashes.json'
+source = Path('source') / overlay
+for rel,digest in json.loads(load(hashes)).items():
+    inp = Path(overlay)/rel
+    assert hashlib.sha256(inp.read_bytes()).hexdigest()==digest
+    (source/rel).parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(inp,source/rel)
+
+script = load(base/'serve_d_126.sh')
+for flag in ('DecodeBenchConnector','"kv_role":"kv_both"','"startup_fill":true',
+             '"synthetic_acceptance_length":4.0','/model_copy/Hy4-Channel-INT4-w4a8'):
+    assert flag in script
+assert env['D_K']=='5' and env['D_DP']=='8' and env['D_TP']=='2'
+script = script[:script.index('\n',script.index('export PYTHONPATH='))+1] + script[script.index('profile_args=()'):]
+exports = ['export '+k+'='+shlex.quote(v) for k,v in env.items() if not k.startswith('D_TUNE_')]
+exports.append('test -d "$D_OVERLAY/vllm" && test -d lt_wide && test -f "$D_MAP" || exit 1')
+script = script.replace('python3 lease.py check\n[[ ${D_K:-5} == 5 ]] || exit 2\nexport HY4_D_1228_ROOT="$PWD"', '\n'.join(exports))
+assert 'lease.py' not in script and 'HY4_D_1228_ROOT' not in script
+manual = 'serve_'+name+'.sh'
+Path(manual).write_text(script)
+subprocess.run(['bash','-n',manual],check=True)
+files = [service_log,'payloads.sha256',source,hashes,overlay+'_full.patch',env['D_MAP'],'lt_wide',manual,base,long,
+         'restore.sh','bench_token_ids.py','sweep.py','lease.py','metrics.py','report.py',
+         'verify_k5.py','check_pages44.py','waves.py','latency44.py','confirmed.csv','confirmed.json','all.csv','long_pass.csv','results.jsonl',
+         'logs/controller.log','logs/tune.log','logs/'+name+'.log','logs/'+r['label']+'.log']
+with tarfile.open('validated.tar.gz','w:gz') as tar:
+    for item in files:
+        tar.add(item)
+print(row)
+print(hashlib.sha256(Path('validated.tar.gz').read_bytes()).hexdigest())
+
