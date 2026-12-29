@@ -1,0 +1,99 @@
+[
+  {
+    "name": "wide52_base",
+    "k": 3,
+    "seq": 13,
+    "env": {
+      "D_OVERLAY": "wide56",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "104x3"
+    ]
+  },
+  {
+    "name": "wide56_base",
+    "k": 3,
+    "seq": 14,
+    "env": {
+      "D_OVERLAY": "wide56",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4",
+      "D_TUNE_INT8": "1"
+    },
+    "tiers": [
+      "16x1",
+      "112x3"
+    ]
+  },
+  {
+    "name": "diag_profile52",
+    "k": 3,
+    "seq": 13,
+    "env": {
+      "D_OVERLAY": "profile52",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "104x3"
+    ]
+  },
+  {
+    "name": "wide52_lt",
+    "k": 3,
+    "seq": 13,
+    "env": {
+      "D_OVERLAY": "wide56",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4",
+      "D_HIPC52": "1"
+    },
+    "tiers": [
+      "16x1",
+      "104x3"
+    ]
+  },
+  {
+    "name": "wide48_base",
+    "k": 3,
+    "seq": 12,
+    "env": {
+      "D_OVERLAY": "wide56",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "96x3"
+    ]
+  }
+]
