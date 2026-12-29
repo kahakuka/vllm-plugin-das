@@ -9,7 +9,7 @@ import torch.distributed as dist
 import deep_ep
 from lease import check
 from ep16 import PeerGroup
-from fill_narrow import fill,fill_tokens
+from fill_ep16 import fill,fill_tokens
 
 def compare(a,b):
     (q,s),c,z=a
@@ -17,17 +17,15 @@ def compare(a,b):
     if not torch.equal(c,d):
         raise RuntimeError(f'counts mismatch {c.tolist()} {d.tolist()}')
     diff=[0,0,int((z!=y).sum())]
-    for e,n in enumerate(c.tolist()):
-        if not n: continue
-        l=q[e,:n]
-        r=u[e,:n]
-        # Lexicographic byte comparison, independent of arrival order.
-        def order(x):
-            prefix=x[:,:6].long()+128
-            return (prefix << (torch.arange(6,device=x.device)*8)).sum(1).argsort()
-        i,j=order(l),order(r)
-        diff[0]+=int((l[i]!=r[j]).sum())
-        diff[1]+=int((s[e,:n].reshape(n)[i]!=v[e,:n].reshape(n)[j]).sum())
+    def rows(data,scales):
+        a=data.cpu().numpy()
+        b=scales.cpu().numpy()
+        for e,n in enumerate(c.tolist()):
+            yield sorted((a[e,i].tobytes(),b[e,i].tobytes()) for i in range(n))
+    for left,right in zip(rows(q,s),rows(u,v)):
+        for (a,b),(f,g) in zip(left,right):
+            if a!=f:diff[0]+=sum(i!=j for i,j in zip(a,f))
+            diff[1]+=int(b!=g)
     return diff
 
 def main(rank,folder):
@@ -47,10 +45,10 @@ def main(rank,folder):
         results=[]
         source=torch.randn(16,6144,device='cuda',dtype=torch.bfloat16)
         temp=torch.empty((16,16*cap,6144),device='cuda',dtype=torch.bfloat16)
-        for bias in (0.,1.25):
+        for m,bias in [(24,0.),(24,1.25),(27,0.),(30,1.25),(33,0.),(36,1.25),(3+rank*2,0.)]:
             check()
-            x=torch.randn(24,6144,dtype=torch.bfloat16,device='cuda')
-            scores=torch.randn(24,256)
+            x=torch.randn(m,6144,dtype=torch.bfloat16,device='cuda')
+            scores=torch.randn(m,256)
             scores[:,:16]+=bias
             w,ids=scores.topk(8)
             ids,w=ids.cuda(),w.softmax(1).cuda()
@@ -59,18 +57,18 @@ def main(rank,folder):
                     x,ids,w,cap,256,quant_type=1,quant_group_size=0,return_recv_hook=True)
                 hook()
                 if bias:
-                    fill_tokens[(16*384,)](source,temp,counts,16*cap,pair[0])
+                    fill_tokens[(16*16*cap,)](source,temp,counts,16*cap,pair[0])
                 else:
-                    fill[(16*384,)](source,temp,counts,16*cap)
+                    fill[(16*16*cap,)](source,temp,counts,16*cap)
                 out,_,hook=buf.low_latency_combine(temp,ids,w,handle,return_recv_hook=True)
                 hook()
                 return pair,counts,out
             def candidate():
                 pair,counts,pos=peer.dispatch(x,ids,cap)
                 if bias:
-                    fill_tokens[(16*384,)](source,temp,counts,16*cap,pair[0])
+                    fill_tokens[(16*16*cap,)](source,temp,counts,16*cap,pair[0])
                 else:
-                    fill[(16*384,)](source,temp,counts,16*cap)
+                    fill[(16*16*cap,)](source,temp,counts,16*cap)
                 out=peer.combine(temp,ids,w,pos,torch.empty_like(x))
                 return pair,counts,out
             ref=native()
@@ -86,7 +84,7 @@ def main(rank,folder):
                 graphs.append((graph,out))
                 a,b=[torch.cuda.Event(enable_timing=True) for _ in (1,2)]
                 samples=[]
-                for step in range(7):
+                for step in range(5):
                     dist.barrier()
                     a.record()
                     for _ in range(32):graph.replay()
@@ -97,7 +95,7 @@ def main(rank,folder):
             for j in range(5):
                 x.normal_()
                 source.normal_()
-                ids.copy_(torch.randn(24,256).topk(8).indices)
+                ids.copy_(torch.randn(m,256).topk(8).indices)
                 if j==3:
                     x[0].zero_()
                     x[1].fill_(1.e-13)
@@ -120,9 +118,9 @@ if __name__=='__main__':
     else:
         from tune_narrow import run
         values=run(54,'check_ep16.py')
-        for b in (0,1):
+        for b in range(7):
             diff=[sum(v[b][0][j] for v in values) for j in range(3)]
             times=[median(v[b][1][j] for v in values) for j in range(2)]
             print('16 ranks',b,'errors',diff,'native/peer us',times)
-        assert all(not any(v[b][0]) for v in values for b in (0,1))
+        assert all(not any(v[b][0]) for v in values for b in range(7))
         print('verified EP16')
