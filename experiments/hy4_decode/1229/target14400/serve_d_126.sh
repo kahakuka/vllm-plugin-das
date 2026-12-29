@@ -1172,6 +1172,16 @@ if [[ "$D_OVERLAY" == feed72 ]]; then
   grep -q '^verified cast36 over 24 inputs, median ratio 0.94' logs/cast36.log
   cmp cast36.py feed72/hcu_vllm_das/cast36.py
 fi
+if [[ "$D_OVERLAY" == feed72 && ! -e logs/check_peer34.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer34.py >logs/check_peer34.log 2>&1 || exit 1
+    python3 lease.py check || exit 1
+    grep -q '^verified EP16' logs/check_peer34.log || exit 1
+    PYTHONPATH="$PWD/pipe60" timeout -k 15 265 python3 -u route34.py >logs/route34.log 2>&1
+  ) || echo "Exclude per-token waits"
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
