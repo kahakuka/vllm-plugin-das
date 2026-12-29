@@ -252,6 +252,18 @@ if [[ "$D_OVERLAY" == join66 && ! -e logs/bundle54.log ]]; then
   )
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == wide9 && ! -e logs/order_mqa5.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    pids=()
+    for b in 4 5 6; do
+      HIP_VISIBLE_DEVICES=$((b+3)) timeout -k 10 210 python3 -u tune_mqa_order.py "$b" >"logs/order_mqa$b.log" 2>&1 &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || echo "Exclude incomplete MQA test"; done
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
