@@ -8,7 +8,7 @@ from lease import check
 from tune_hipc72 import tune
 
 def sample(width):
-    root=Path('logs/detail66')
+    root=Path('logs/watch72' if width==72 else 'logs/detail66')
     batches=[]
     for f in sorted(root.glob('loads44_00_*.npy')):
         x=np.stack([np.load(root/f'loads44_{i:02d}_{f.name[-9:]}')[:,1:78] for i in range(16)],axis=2)
@@ -30,12 +30,12 @@ def sample(width):
 if __name__=='__main__':
     check()
     width=int(sys.argv[1])
-    assert width in (60,66)
+    assert width in (60,66,72)
     torch.manual_seed(2930)
     torch.set_default_device('cuda')
     train,test=sample(width)
     prev=json.loads(Path(f'hipc{width}.json').read_text())
-    plans=[tune(n,k,16,train,test,width,extended=True,current=cfg)
+    plans=[tune(n,k,32 if width==72 else 16,train,test,width,extended=True,current=cfg)
            for (n,k),cfg in zip(((4096,6144),(6144,2048)),prev)]
     print('validated',plans)
     p=Path(f'live{width}.tmp')

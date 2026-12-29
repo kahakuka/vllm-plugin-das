@@ -879,6 +879,13 @@ fi
 if [[ "$D_OVERLAY" == jointmm72 ]]; then
   grep -q '^verified FP32 router over 24 inputs per size' logs/router_mm.log
 fi
+if [[ "$D_OVERLAY" == gaps72 && ! -e logs/live72.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    HIP_VISIBLE_DEVICES=0 timeout -k 10 195 python3 -u tune_live.py 72 >logs/live72.log 2>&1 || echo "Exclude live72"
+  )
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
