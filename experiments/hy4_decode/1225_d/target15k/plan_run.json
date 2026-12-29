@@ -161,6 +161,27 @@
     ]
   },
   {
+    "name": "k5_cap24",
+    "k": 5,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "cap24k5",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "slot64x3",
+      "64x3",
+      "slot60x3"
+    ]
+  },
+  {
     "name": "k5_72q4",
     "k": 5,
     "seq": 9,

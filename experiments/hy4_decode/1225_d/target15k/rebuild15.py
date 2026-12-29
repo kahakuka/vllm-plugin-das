@@ -16,10 +16,10 @@ with tarfile.open(bundle) as tar:
 subprocess.run(['bash','restore.sh','pages44','wide56'],check=True)
 for path,sha in json.loads(Path('pages44_hashes.json').read_text()).items():
     assert hashlib.sha256((Path('wide56')/path).read_bytes()).hexdigest()==sha
-for dest in ['wide56','profile52','k5','profile78','small5','profile48','fast48','gather48']:
+for dest in ['wide56','profile52','k5','profile78','small5','profile48','fast48','gather48','cap24k5']:
     if dest != 'wide56':
         base = 'k5' if dest in ('profile78','small5') else 'wide56'
-        if dest == 'gather48':
+        if dest in ('gather48','cap24k5'):
             base = 'fast48'
         shutil.copytree('small5' if dest in ('profile48','fast48') else base,dest,symlinks=True)
     subprocess.run(['patch','--batch','--fuzz=0','-p1','-d',dest],
