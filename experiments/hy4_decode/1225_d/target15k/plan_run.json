@@ -340,6 +340,27 @@
     ]
   },
   {
+    "name": "k5_rank48",
+    "k": 5,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "six48",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "rank48.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4"
+    },
+    "tiers": [
+      "16x1",
+      "64x3",
+      "slot64x3",
+      "56x3"
+    ]
+  },
+  {
     "name": "k5_72q4",
     "k": 5,
     "seq": 9,
