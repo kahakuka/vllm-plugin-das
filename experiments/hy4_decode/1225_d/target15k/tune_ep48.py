@@ -13,7 +13,8 @@ import time
 from lease import check
 
 
-def worker(rank, folder, split):
+def worker(rank, folder, split, direct):
+    from fill_ep48 import fill
     import torch
     import torch.distributed as dist
     import deep_ep
@@ -28,7 +29,9 @@ def worker(rank, folder, split):
     results = []
     with torch.cuda.stream(stream):
         x = torch.randn((24,6144),device="cuda",dtype=torch.bfloat16)
-        y = torch.randn((16,1,6144),device="cuda",dtype=torch.bfloat16).expand(-1,768,-1).contiguous()
+        source = torch.randn((16,6144),device="cuda",dtype=torch.bfloat16)
+        output = torch.empty((16,768,6144),device="cuda",dtype=torch.bfloat16)
+        fill[(16*384,)](source, output, torch.zeros(16, device="cuda", dtype=torch.int32))
         for bias in (0.,1.25):
             check()
             scores = torch.randn(24,256)
@@ -45,7 +48,11 @@ def worker(rank, folder, split):
                     hook()
                 else:
                     assert hook is None
-                out,_,hook = buf.low_latency_combine(y,ids,weights,handle,return_recv_hook=True)
+                y = buf.get_next_low_latency_combine_buffer(handle) if direct else output
+                assert y.shape == output.shape and y.dtype == output.dtype and y.is_contiguous()
+                fill[(16*384,)](source, y, counts)
+                out,_,hook = buf.low_latency_combine(
+                    y, ids, weights, handle, zero_copy=direct, return_recv_hook=True)
                 hook()
                 return pair,counts,out
 
@@ -95,16 +102,16 @@ def worker(rank, folder, split):
     (folder/str(rank)).write_text(json.dumps(results))
 
 
-def run(mode, split=True):
+def run(split=True, direct=False):
     check()
     with tempfile.TemporaryDirectory(dir="logs") as name:
         path = Path(name).resolve()
-        env = dict(os.environ, DEEPEP_ENABLE_LL_LAYERED_OPT=str(mode),
+        env = dict(os.environ, DEEPEP_ENABLE_LL_LAYERED_OPT="0",
                    ROCSHMEM_IPC_MNVL="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
         workers = []
         try:
             for r in range(16):
-                workers.append(subprocess.Popen([sys.executable,__file__,str(r),str(path),str(int(split))],env=env))
+                workers.append(subprocess.Popen([sys.executable,__file__,str(r),str(path),str(int(split)),str(int(direct))],env=env))
             end = time.monotonic()+140
             while any(p.poll() is None for p in workers):
                 check()
@@ -121,17 +128,16 @@ def run(mode, split=True):
             for p in workers:
                 p.wait()
         values = [json.loads((path/str(r)).read_text()) for r in range(16)]
-        print('mode',mode,'split',split,'median us',[median(item[i][1] for item in values) for i in (0,1)])
+        print('direct',direct,'split',split,'median us',[median(item[i][1] for item in values) for i in (0,1)])
         return [[a[0] for a in item] for item in values]
 
 
 if __name__ == '__main__':
     if len(sys.argv)>1:
-        worker(int(sys.argv[1]), Path(sys.argv[2]), bool(int(sys.argv[3])))
+        worker(int(sys.argv[1]), Path(sys.argv[2]), bool(int(sys.argv[3])), bool(int(sys.argv[4])))
     else:
-        ref = run(0)
-        assert run(1)==ref, 'layered differs from default'
-        print('verified 16 ranks uniform and skewed')
-        for mode in (0, 1):
-            assert run(mode, False)==ref, 'single dispatch differs from default'
-            print('verified single dispatch', mode)
+        ref = run()
+        assert run(False) == ref, 'single dispatch differs from default'
+        print('verified single dispatch')
+        assert run(direct=True) == ref, 'direct combine differs from default'
+        print('verified direct combine')

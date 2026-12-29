@@ -108,6 +108,12 @@ if [[ ${D_TUNE_MM48:-0} == 1 ]]; then
   HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u tune_mm48.py >logs/tune_mm48.log 2>&1 || echo "See logs/tune_mm48.log"
   python3 lease.py check
 fi
+if [[ "$D_OVERLAY" == stack48 ]]; then
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_lt48.py >logs/check_lt48.log 2>&1 || echo "See logs/check_lt48.log"
+  python3 lease.py check
+  HIP_VISIBLE_DEVICES=3 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none python3 -u check_stack48.py >logs/check_stack48.log 2>&1
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')

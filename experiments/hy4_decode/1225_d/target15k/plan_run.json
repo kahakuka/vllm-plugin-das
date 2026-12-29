@@ -230,6 +230,28 @@
     ]
   },
   {
+    "name": "k5_stack48",
+    "k": 5,
+    "seq": 8,
+    "env": {
+      "D_OVERLAY": "stack48",
+      "D_TP": "2",
+      "D_DP": "8",
+      "D_APIS": "8",
+      "D_MAP": "tiles.json",
+      "D_DRAFT_EAGER": "false",
+      "D_QUEUES": "2",
+      "D_INTERVAL": "4",
+      "D_TUNE_EP48": "1"
+    },
+    "tiers": [
+      "16x1",
+      "64x3",
+      "slot64x3",
+      "slot62x3"
+    ]
+  },
+  {
     "name": "k5_72q4",
     "k": 5,
     "seq": 9,
