@@ -45,12 +45,12 @@ if [[ "$D_OVERLAY" == tiled72 ]]; then
   grep -q "^verified mask72" logs/check_tiled72.log
 fi
 if [[ "$D_OVERLAY" == tiled72 && ! -e logs/check_value.log ]]; then bash preflight_value.sh; fi
-if [[ "$D_OVERLAY" == vproj72 || "$D_OVERLAY" == group54 || "$D_OVERLAY" == pair54 || "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == high66 ]]; then
+if [[ "$D_OVERLAY" == vproj72 || "$D_OVERLAY" == group54 || "$D_OVERLAY" == pair54 || "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == watch72 || "$D_OVERLAY" == stable60 || "$D_OVERLAY" == stable66 || "$D_OVERLAY" == high66 ]]; then
   bash preflight_hybrid.sh
   grep -q "^verified mask72" logs/check_tiled72.log
   grep -q "^verified vproj72" logs/check_value.log
 fi
-if [[ "$D_OVERLAY" == group54 || "$D_OVERLAY" == pair54 || "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == high66 ]]; then
+if [[ "$D_OVERLAY" == group54 || "$D_OVERLAY" == pair54 || "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == watch72 || "$D_OVERLAY" == stable60 || "$D_OVERLAY" == stable66 || "$D_OVERLAY" == high66 ]]; then
   cmp ihc_group.py "$D_OVERLAY/hcu_vllm_das/ihc_group.py"
   grep -q '^validated' logs/tune54.log
   for m in 24 27 30 36; do grep -q '^verified' logs/group$m.log; done
@@ -62,14 +62,14 @@ if [[ "$D_OVERLAY" == group54 && ! -e logs/check_pair.log ]]; then
   PYTHONPATH="$PWD/group54" HIP_VISIBLE_DEVICES=9 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VLLM_PLUGINS=none HCU_ADAPTER_HOST=none timeout 95 python3 -u check_pair.py >logs/check_pair.log 2>&1 || echo "Exclude pair_rms"
   wait "$width_pid"
 fi
-if [[ "$D_OVERLAY" == pair54 || "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == high66 ]]; then
+if [[ "$D_OVERLAY" == pair54 || "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == watch72 || "$D_OVERLAY" == stable60 || "$D_OVERLAY" == stable66 || "$D_OVERLAY" == high66 ]]; then
   cmp pair_rms.py "$D_OVERLAY/hcu_vllm_das/pair_rms.py"
   cmp draft_top.py "$D_OVERLAY/hcu_vllm_das/draft_top.py"
   test -s libpair_rms.so
   grep -q '^verified draft' logs/check_draft.log
   for m in 48 54 60 66 72; do grep -q "^verified pair $m " logs/check_pair.log; done
 fi
-if [[ "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == high66 ]]; then
+if [[ "$D_OVERLAY" == forward54 || "$D_OVERLAY" == dual54 || "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == watch72 || "$D_OVERLAY" == stable60 || "$D_OVERLAY" == stable66 || "$D_OVERLAY" == high66 ]]; then
   for m in 48 54; do grep -q "^complete $m" "logs/width$m.log"; done
 fi
 if [[ "$D_OVERLAY" == pair54 && ! -e logs/narrow_v2.log ]]; then
@@ -101,7 +101,7 @@ if [[ "$D_OVERLAY" == dual54 && ! -e logs/check_ep16_v4.log ]]; then
   fi
   bash preflight_proj.sh
 fi
-if [[ "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == high66 ]]; then
+if [[ "$D_OVERLAY" == rope60 || "$D_OVERLAY" == peer60 || "$D_OVERLAY" == join60 || "$D_OVERLAY" == pack60 || "$D_OVERLAY" == joinpack60 || "$D_OVERLAY" == join66 || "$D_OVERLAY" == wide9 || "$D_OVERLAY" == diag66 || "$D_OVERLAY" == qp66 || "$D_OVERLAY" == qwide60 || "$D_OVERLAY" == qwide66 || "$D_OVERLAY" == full60 || "$D_OVERLAY" == pipe60 || "$D_OVERLAY" == rotary60 || "$D_OVERLAY" == aux60 || "$D_OVERLAY" == prefetch60 || "$D_OVERLAY" == reserve60 || "$D_OVERLAY" == return60 || "$D_OVERLAY" == return66 || "$D_OVERLAY" == banks60 || "$D_OVERLAY" == banks66 || "$D_OVERLAY" == focus60 || "$D_OVERLAY" == focus66 || "$D_OVERLAY" == exchange60 || "$D_OVERLAY" == focus72 || "$D_OVERLAY" == trace72 || "$D_OVERLAY" == notify60 || "$D_OVERLAY" == notify66 || "$D_OVERLAY" == scatter60 || "$D_OVERLAY" == watch72 || "$D_OVERLAY" == stable60 || "$D_OVERLAY" == stable66 || "$D_OVERLAY" == high66 ]]; then
   for m in 60 66; do grep -q '^validated' logs/tune$m.log; done
   grep -q '^verified (False, 4, 12, 1)' logs/group33.log
 fi
@@ -325,6 +325,32 @@ if [[ "$D_OVERLAY" == scatter60 ]]; then
   test -f libpeer19.so
   grep -q '^verified EP16' logs/check_peer19.log
   grep -q '^verified 16 ranks' logs/route19_shared.log
+fi
+if [[ "$D_OVERLAY" == watch72 && ! -e logs/check_peer20.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    timeout -k 15 195 python3 -u check_peer20.py >logs/check_peer20.log 2>&1 || echo "Exclude peer20"
+    python3 lease.py check
+    if grep -q '^verified EP16' logs/check_peer20.log; then
+      PYTHONPATH="$PWD/pipe60" timeout -k 15 220 python3 -u route20.py >logs/route20.log 2>&1 || echo "Exclude peer20 shared replay"
+    fi
+  )
+  python3 lease.py check
+fi
+if [[ "$D_OVERLAY" == watch72 ]]; then
+  test -f libpeer20.so
+  grep -q '^verified EP16' logs/check_peer20.log
+  grep -q '^verified 16 ranks' logs/route20.log
+fi
+if [[ "$D_OVERLAY" == stable60 ]]; then
+  test -f libpeer20.so
+  grep -q '^verified EP16' logs/check_peer20.log
+  grep -q '^verified 16 ranks' logs/route20.log
+fi
+if [[ "$D_OVERLAY" == stable66 ]]; then
+  test -f libpeer20.so
+  grep -q '^verified EP16' logs/check_peer20.log
+  grep -q '^verified 16 ranks' logs/route20.log
 fi
 if [[ "$D_OVERLAY" == join66 ]]; then
   test -f libpeer11.so
@@ -640,6 +666,22 @@ if [[ "$D_OVERLAY" == scatter60 ]]; then
   test -f libtp_scatter.so
   test "$(grep -c '^exact ' logs/probe_tp_scatter.log)" -eq 40
   grep -q '^verified 160 retained graph segments' logs/check_focus60.log
+fi
+if [[ "$D_OVERLAY" == watch72 ]]; then
+  grep -q '^verified 160 retained graph segments' logs/check_focus72.log
+  mkdir -p logs/watch72
+fi
+if [[ "$D_OVERLAY" == stable60 || "$D_OVERLAY" == stable66 ]]; then
+  grep -q '^verified 160 retained graph segments' "logs/check_focus${D_OVERLAY: -2}.log"
+fi
+if [[ "$D_OVERLAY" == stable60 && ! -e logs/scatter_wall.log ]]; then
+  (
+    export VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    tp_work=$(mktemp -d "$PWD/logs/tp_scatter.XXXXXXXX")
+    TP_WORK="$tp_work" timeout -k 15 210 python3 -m torch.distributed.run --standalone --nproc-per-node=16 probe_tp_scatter.py >logs/scatter_wall.log 2>&1 || echo "Exclude TP2 reduce-scatter"
+    rmdir "$tp_work" 2>/dev/null || true
+  )
+  python3 lease.py check
 fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then

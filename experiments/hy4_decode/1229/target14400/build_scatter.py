@@ -25,9 +25,11 @@ __global__ void sum_shard(const Vec* local,Mail* me,Vec* out){
     unsigned step=me->step[block];
     Vec x=local[i];
     if(!threadIdx.x){
-        auto start=clock64();
-        while(((volatile Mail*)me)->ready[block]<step)
-            if(clock64()-start>10000000000ull)__builtin_trap();
+        unsigned long long start=__builtin_amdgcn_s_memrealtime();
+        while(((volatile Mail*)me)->ready[block]<step){
+            unsigned long long now=__builtin_amdgcn_s_memrealtime();
+            if(now>=start && now-start>200000000ull)__builtin_trap();
+        }
     }
     __syncthreads();
     Vec y=me->data[step&1][i],z;
