@@ -76,6 +76,9 @@ def run():
             assert graphs[0][1].equal(graphs[1][1])
             if rank==0:
                 print('exact',gpu,kind,*[round(median(v),3) for v in times],flush=True)
+            # Release captured RCCL references before destroying the process group.
+            stream.synchronize()
+            del graph, graphs
     stream.synchronize()
     dist.barrier()
     comm.close()
