@@ -91,6 +91,8 @@ if 'const size_t reserve=' in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_c
     files += ['build_reserve.py','check_reserve.py','logs/check_reserve.log']
 if overlay=='return66':
     files += ['logs/check_reserve66.log']
+if 'max_capture_handles=640;' in Path(overlay,'hcu_adapter/kernels/int8_scaled_mm_cpp.cpp').read_text():
+    files += ['build_banks.py','check_banks.py','logs/check_banks.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
     tar.add(record,arcname='confirmed.json')
     for item in files:
