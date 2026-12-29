@@ -16,17 +16,22 @@ with tarfile.open(bundle) as tar:
 subprocess.run(['bash','restore.sh','pages44','wide56'],check=True)
 for path,sha in json.loads(Path('pages44_hashes.json').read_text()).items():
     assert hashlib.sha256((Path('wide56')/path).read_bytes()).hexdigest()==sha
-for dest in ['wide56','profile52','k5','profile78','small5','profile48','fast48','gather48','cap24k5','split48','chain48']:
+for dest in ['wide56','profile52','k5','profile78','small5','profile48','fast48','gather48','cap24k5','split48','chain48','mix48']:
     if dest != 'wide56':
         base = 'k5' if dest in ('profile78','small5') else 'wide56'
         if dest in ('gather48','cap24k5','split48'):
             base = 'fast48'
         if dest == 'chain48':
             base = 'gather48'
+        if dest == 'mix48':
+            base = 'chain48'
         shutil.copytree('small5' if dest in ('profile48','fast48') else base,dest,symlinks=True)
     subprocess.run(['patch','--batch','--fuzz=0','-p1','-d',dest],
                    input=Path(dest+'.patch').read_bytes(),check=True)
-shutil.copyfile('ihc48.py','chain48/hcu_vllm_das/ihc48.py')
+    if dest == 'chain48':
+        shutil.copyfile('ihc48.py','chain48/hcu_vllm_das/ihc48.py')
+    if dest == 'mix48':
+        shutil.copyfile('gate48.py','mix48/hcu_vllm_das/gate48.py')
 Path('runs').mkdir()
 Path('logs/profile52').mkdir(parents=True)
 Path('logs/profile78').mkdir()

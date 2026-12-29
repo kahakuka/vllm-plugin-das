@@ -1,0 +1,35 @@
+--- a/hcu_vllm_das/models/hy4_standard/attention.py
++++ b/hcu_vllm_das/models/hy4_standard/attention.py
+@@ -290 +290,31 @@
+-                    attn_out = gate(attn_out, gate_score)
++                    from vllm.model_executor.layers.fusion.quant_activation import (
++                        QuantizedActivation, get_input_quant_key,
++                    )
++                    from vllm.model_executor.layers.quantization.utils.quant_utils import (
++                        kInt8DynamicTokenSym,
++                    )
++                    if (attn_out.shape == gate_score.shape == (48, 8192)
++                            and attn_out.dtype == gate_score.dtype == torch.bfloat16
++                            and attn_out.is_contiguous() and gate_score.stride(1) == 1
++                            and self.o_proj.input_is_parallel
++                            and getattr(self.o_proj, "_hcu_lightop_int8_witness", None)
++                            and get_input_quant_key(self.o_proj) == kInt8DynamicTokenSym):
++                        from ...gate48 import quant
++                        data, scale = quant(attn_out, gate_score, 8)
++                        if not getattr(self, "_gate48_checked", False):
++                            if torch.cuda.is_current_stream_capturing():
++                                from vllm.logger import init_logger
++                                init_logger(__name__).info_once("HY4 K5 gate48 captured")
++                            else:
++                                from lightop.quant import per_token_quant_int8
++                                ref, s = per_token_quant_int8(gate(attn_out, gate_score))
++                                if not data.equal(ref) or not scale.equal(s):
++                                    raise RuntimeError("HY4 K5 gate48 mismatch")
++                                self._gate48_checked = True
++                                from vllm.logger import init_logger
++                                init_logger(__name__).info_once("HY4 K5 gate48 verified")
++                        attn_out = QuantizedActivation(
++                            data, scale, attn_out.dtype, attn_out.shape, kInt8DynamicTokenSym
++                        )
++                    else:
++                        attn_out = gate(attn_out, gate_score)
