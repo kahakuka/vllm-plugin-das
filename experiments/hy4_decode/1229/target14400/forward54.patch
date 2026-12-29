@@ -1,0 +1,5 @@
+--- a/hcu_vllm_das/block_mla.py
++++ b/hcu_vllm_das/block_mla.py
+@@ -56 +56 @@
+-        kv.shape[0],counts,n,d,reuse,rows==72 and d==128,num_warps=warps,num_stages=1,
++        kv.shape[0],counts,n,d,reuse,rows in (48,54,72) and d==128,num_warps=warps,num_stages=1,
