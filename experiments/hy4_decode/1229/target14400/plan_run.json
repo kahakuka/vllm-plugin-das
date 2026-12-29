@@ -385,7 +385,7 @@
     }
   },
   {
-    "name": "k5_pack60",
+    "name": "k5_joinpack60",
     "seq": 10,
     "k": 5,
     "latency_search": true,
@@ -398,7 +398,7 @@
       "48x3"
     ],
     "env": {
-      "D_OVERLAY": "pack60",
+      "D_OVERLAY": "joinpack60",
       "D_TP": "2",
       "D_DP": "8",
       "D_APIS": "8",
