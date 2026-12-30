@@ -75,14 +75,14 @@ if Path(overlay,'hcu_vllm_das/pair_rms.py').exists():
     files += ['libpair_rms.so','pair_rms.hip','build_pair.sh','logs/check_pair.log','logs/check_draft.log']
 if Path(overlay,'hcu_vllm_das/peer6.py').exists():
     transport=Path(overlay,'hcu_vllm_das/peer6.py').read_text()
-    num,=(n for n in ('6','9','10','11','12','14','16','17','18','19','20','21','25','32','35','36','39') if f'libpeer{n}.so' in transport)
-    if num in ('19','20','21','25','32','35','36','39'):
+    num,=(n for n in ('6','9','10','11','12','14','16','17','18','19','20','21','25','32','35','36','37','39','40') if f'libpeer{n}.so' in transport)
+    if num in ('19','20','21','25','32','35','36','37','39','40'):
         files += ['build_notify.py','verify_mailbox.py','build_peer19.py','route19.py','check_peer19.py']
-    if num in ('20','21','25','32','35','36','39'):
+    if num in ('20','21','25','32','35','36','37','39','40'):
         files += ['build_peer20.py','route20.py','check_peer20.py','build_stable.py']
     if overlay in ('joint72','side72','mix72','front72','frontmm72','jointmm72','ahead72','vocab72','short72','rapid72','return72','swift72','twin72','shard72','lead72'):
         files += ['build_stable72.py']
-    route='route19_shared' if num=='19' else 'route_test' if num=='6' else 'route'+num
+    route='route_split_send' if num=='37' else 'route19_shared' if num=='19' else 'route_test' if num=='6' else 'route'+num
     files += [f'libpeer{num}.so',f'peer{num}.hip',f'peer{num}.py',f'logs/check_peer{num}.log',f'logs/{route}.log']
 if Path(overlay,'hcu_vllm_das/strided_rotary.py').exists():
     files += ['logs/retry_rotary.log','check_rotary.py','build_strided.py','strided_rotary.py']
@@ -101,7 +101,11 @@ if Path(overlay,'hcu_vllm_das/cast36.py').exists():
 if Path(overlay,'hcu_vllm_das/act36.py').exists():
     files += ['libact36.so','act36.hip','act36.py','build_act72.py','check_act36.py',
               'logs/check_act36.log','logs/build_act36.log']
-if Path(overlay,'hcu_vllm_das/peer6.py').exists() and num in ('35','36','39'):
+if Path(overlay,'hcu_vllm_das/peer6.py').exists() and num=='37':
+    files += ['build_split_send.py','check_peer37.py','route_split_send.py','logs/build_split_send.log','build_double72.py']
+if Path(overlay,'hcu_vllm_das/peer6.py').exists() and num=='40':
+    files += ['build_coreq72.py','light_modes36.py','logs/light_modes36.log','build_peer39.py','peer39.hip','peer39.py','route39.py','check_peer39.py']
+if Path(overlay,'hcu_vllm_das/peer6.py').exists() and num in ('35','36','39','40'):
     files += [f'build_peer{num}.py',f'check_peer{num}.py',f'route{num}.py',f'logs/build_peer{num}.log']
 tp = Path(overlay,'hcu_vllm_das/tp_quant.py')
 if tp.exists() and 'libtp_row.so' in tp.read_text():
@@ -148,10 +152,10 @@ if 'max_capture_handles=176;' in Path(overlay,'hcu_adapter/kernels/int8_scaled_m
     files += ['build_banks.py','build_focus.py','check_banks.py','logs/check_banks.log',f'logs/check_focus{overlay[-2:]}.log']
 if Path(overlay,'hcu_vllm_das/tp_scatter.py').exists():
     files += ['libtp_scatter.so','tp_scatter.hip','tp_scatter.py','probe_tp_scatter.py','build_scatter.py','apply_scatter.py','logs/probe_tp_scatter.log']
-    if num in ('20','21','25','32','35','36','39'):
+    if num in ('20','21','25','32','35','36','37','39','40'):
         files += ['read_scatter.py','logs/scatter_wall.log']
 if Path(overlay,'hcu_vllm_das/tp_quant.py').exists():
-    files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/quant_wall.log' if num in ('20','21','25','32','35','36','39') else 'logs/probe_tp_quant.log']
+    files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/quant_wall.log' if num in ('20','21','25','32','35','36','37','39','40') else 'logs/probe_tp_quant.log']
 if overlay.endswith('72') and Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
     files += ['build_wider.py','index72.py','rotate72.py','peer16cap72.py','logs/index72.log','logs/rotate72.log','logs/peer16cap72.log','logs/tune_gate72.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
