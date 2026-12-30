@@ -75,10 +75,10 @@ if Path(overlay,'hcu_vllm_das/pair_rms.py').exists():
     files += ['libpair_rms.so','pair_rms.hip','build_pair.sh','logs/check_pair.log','logs/check_draft.log']
 if Path(overlay,'hcu_vllm_das/peer6.py').exists():
     transport=Path(overlay,'hcu_vllm_das/peer6.py').read_text()
-    num,=(n for n in ('6','9','10','11','12','14','16','17','18','19','20','21','25','32') if f'libpeer{n}.so' in transport)
-    if num in ('19','20','21','25','32'):
+    num,=(n for n in ('6','9','10','11','12','14','16','17','18','19','20','21','25','32','35','36','39') if f'libpeer{n}.so' in transport)
+    if num in ('19','20','21','25','32','35','36','39'):
         files += ['build_notify.py','verify_mailbox.py','build_peer19.py','route19.py','check_peer19.py']
-    if num in ('20','21','25','32'):
+    if num in ('20','21','25','32','35','36','39'):
         files += ['build_peer20.py','route20.py','check_peer20.py','build_stable.py']
     if overlay in ('joint72','side72','mix72','front72','frontmm72','jointmm72','ahead72','vocab72','short72','rapid72','return72','swift72','twin72','shard72','lead72'):
         files += ['build_stable72.py']
@@ -93,7 +93,18 @@ if Path(overlay,'hcu_vllm_das/ihc_prefetch.py').exists():
     files += [f'logs/ihc_prefetch{m}.log' for m in (27,30,33)]
 if overlay=='lean60':
     files += ['build_lean60.py','check_stream72.py','logs/check_stream72.log','check_text72.py','logs/check_text72.log','build_peer21.py','route21.py','logs/route22.log','enable_gate_hook.py','build_router_mm.py','logs/router_mm.log','tune_router_mm.py']
-if overlay=='return72':
+if Path(overlay,'hcu_vllm_das/tp_index.py').exists():
+    files += ['libtp_index.so','tp_index.hip','tp_index.py','build_index_tp72.py',
+              'probe_index_tp72.py','logs/probe_index_tp72.log','logs/ihc_prefetch36.log']
+if Path(overlay,'hcu_vllm_das/cast36.py').exists():
+    files += ['cast36.py','build_cast36.py','tune_cast36.py','logs/cast36.log']
+if Path(overlay,'hcu_vllm_das/act36.py').exists():
+    files += ['libact36.so','act36.hip','act36.py','build_act72.py','check_act36.py',
+              'logs/check_act36.log','logs/build_act36.log']
+if Path(overlay,'hcu_vllm_das/peer6.py').exists() and num in ('35','36','39'):
+    files += [f'build_peer{num}.py',f'check_peer{num}.py',f'route{num}.py',f'logs/build_peer{num}.log']
+tp = Path(overlay,'hcu_vllm_das/tp_quant.py')
+if tp.exists() and 'libtp_row.so' in tp.read_text():
     files += ['build_return_overlay.py','logs/build_return_overlay.log','check_peer32.py','route32.py','route36.npy',
               'build_row72.py','tp_row.hip','tp_row.py','libtp_row.so','probe_row72.py','logs/probe_row72.log',
               'check_stream72.py','logs/check_stream72.log']
@@ -137,10 +148,10 @@ if 'max_capture_handles=176;' in Path(overlay,'hcu_adapter/kernels/int8_scaled_m
     files += ['build_banks.py','build_focus.py','check_banks.py','logs/check_banks.log',f'logs/check_focus{overlay[-2:]}.log']
 if Path(overlay,'hcu_vllm_das/tp_scatter.py').exists():
     files += ['libtp_scatter.so','tp_scatter.hip','tp_scatter.py','probe_tp_scatter.py','build_scatter.py','apply_scatter.py','logs/probe_tp_scatter.log']
-    if num in ('20','21','25','32'):
+    if num in ('20','21','25','32','35','36','39'):
         files += ['read_scatter.py','logs/scatter_wall.log']
 if Path(overlay,'hcu_vllm_das/tp_quant.py').exists():
-    files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/quant_wall.log' if num in ('20','21','25','32') else 'logs/probe_tp_quant.log']
+    files += ['libtp_quant.so','tp_quant.hip','tp_quant.py','probe_tp_quant.py','build_exchange.py','logs/quant_wall.log' if num in ('20','21','25','32','35','36','39') else 'logs/probe_tp_quant.log']
 if overlay.endswith('72') and Path(overlay,'hcu_vllm_das/index_rotate.py').exists():
     files += ['build_wider.py','index72.py','rotate72.py','peer16cap72.py','logs/index72.log','logs/rotate72.log','logs/peer16cap72.log','logs/tune_gate72.log']
 with tarfile.open('validated.tar.gz','w:gz') as tar:
