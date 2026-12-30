@@ -1302,6 +1302,14 @@ if [[ "$D_OVERLAY" == act72 ]]; then
   cmp act36.py "$D_OVERLAY"/hcu_vllm_das/act36.py
   grep -q '^verified act36 3 128 inputs' logs/check_act36.log
 fi
+if [[ "$D_OVERLAY" == act72 && ! -e logs/check_core36.log ]]; then
+  VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HIP_VISIBLE_DEVICES=0 timeout -k 10 120 python3 -u check_core36.py >logs/check_core36.log 2>&1 || echo "Exclude local quant"
+  python3 lease.py check
+fi
+if [[ ! -e logs/core_modes36.log ]]; then
+  VLLM_PLUGINS=none HCU_ADAPTER_HOST=none OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HIP_VISIBLE_DEVICES=0 timeout -k 10 110 python3 -u core_modes36.py >logs/core_modes36.log 2>&1 || echo "Exclude Core quant candidates"
+  python3 lease.py check
+fi
 profile_args=()
 if [[ -n ${D_PROFILE_DIR:-} ]]; then
   profile_args=(--profiler-config '{"profiler":"torch","torch_profiler_dir":"'"$D_PROFILE_DIR"'","torch_profiler_activities":["CUDA"],"torch_profiler_with_stack":false,"torch_profiler_dump_cuda_time_total":false,"ignore_frontend":true,"max_iterations":2}')
