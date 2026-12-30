@@ -14,7 +14,7 @@ extern "C" int open_peer(Mail** ptr,hipIpcMemHandle_t* h){
 }
 extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHandle(p);}
 
-template<bool Q, int B> __global__ void post(Mail* me, Mail* peer, int rank, int rows,
+template<bool Q, int B> __global__ void __launch_bounds__(256, 3) post(Mail* me, Mail* peer, int rank, int rows,
         const Vec* x,const Vec* m,const Vec* l,Vec* y,Vec* om,Vec* ol){
     int id=blockIdx.x, r=id/B, b=id%B, t=threadIdx.x;
     constexpr int N=Q?2304:2048;
@@ -25,11 +25,11 @@ template<bool Q, int B> __global__ void post(Mail* me, Mail* peer, int rank, int
     #pragma unroll
     for(int j=b*256+t;j<N;j+=256*B){
         buf[j]=x[(Q?other:hi)*N+j];
-        y[(Q?lo:local)*N+j]=x[(Q?local:lo)*N+j];
+
     }
     if(!Q && b==0 && t<8){
         buf[2048+t]=m[hi*8+t];buf[2056+t]=l[hi*8+t];
-        om[local*8+t]=m[lo*8+t];ol[local*8+t]=l[lo*8+t];
+
     }
     __threadfence_system();
     __syncthreads();
@@ -37,11 +37,14 @@ template<bool Q, int B> __global__ void post(Mail* me, Mail* peer, int rank, int
         me->step[id]=step;
         ((volatile Mail*)peer)->ready[id]=step;
     }
-}
-template<bool Q, int B> __global__ void readback(Mail* me,int rank,int rows,Vec* y,Vec* om,Vec* ol){
-    int id=blockIdx.x, r=id/B, b=id%B, t=threadIdx.x;
-    constexpr int N=Q?2304:2048;
-    unsigned step=me->step[id];
+
+    #pragma unroll
+    for(int j=b*256+t;j<N;j+=256*B){
+        y[(Q?lo:local)*N+j]=x[(Q?local:lo)*N+j];
+    }
+    if(!Q && b==0 && t<8){
+        om[local*8+t]=m[lo*8+t];ol[local*8+t]=l[lo*8+t];
+    }
     if(!t){
         unsigned long long start=__builtin_amdgcn_s_memrealtime();
         while(((volatile Mail*)me)->ready[id]<step){
@@ -51,17 +54,17 @@ template<bool Q, int B> __global__ void readback(Mail* me,int rank,int rows,Vec*
     }
     __syncthreads();
     int dst=Q?2*r+1-rank:(1-rank)*rows+r;
-    const Vec* buf=me->slot[step&1].data[r];
+    const Vec* inbox=me->slot[step&1].data[r];
     #pragma unroll
-    for(int j=b*256+t;j<N;j+=256*B)y[dst*N+j]=buf[j];
+    for(int j=b*256+t;j<N;j+=256*B)y[dst*N+j]=inbox[j];
     if(!Q && b==0 && t<8){
-        om[dst*8+t]=buf[2048+t];ol[dst*8+t]=buf[2056+t];
+        om[dst*8+t]=inbox[2048+t];ol[dst*8+t]=inbox[2056+t];
     }
 }
 extern "C" int exchange(Mail* me, Mail* peer,int rank, int rows, int blocks,
         const Vec* x,const Vec* m,const Vec* l,Vec* y,Vec* om,Vec* ol,hipStream_t s){
-#define RUN(Q,B) {post<Q,B><<<rows*B,256,0,s>>>(me,peer,rank,rows,x,m,l,y,om,ol);readback<Q,B><<<rows*B,256,0,s>>>(me,rank,rows,y,om,ol);}
+#define RUN(Q,B) {post<Q,B><<<rows*B,256,0,s>>>(me,peer,rank,rows,x,m,l,y,om,ol);}
 #define CASE(B) if(blocks==B){if(m) RUN(false,B) else RUN(true,B)}
-    CASE(2) else CASE(4) else CASE(8) else return -1;
+    CASE(2) else CASE(4) else CASE(3) else return -1;
     return hipGetLastError();
 }
