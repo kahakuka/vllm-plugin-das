@@ -1,0 +1,78 @@
+{
+  "vllm/distributed/device_communicators/all2all.py": [
+    "423b2c1ed2d18d848f2cf3a7051ab5dffb59e7ea991a116e6af95082bc888ded",
+    "d412e931503695dc778814029469b8fdd8722177a37648e9da64b86220d6bce4"
+  ],
+  "vllm/distributed/device_communicators/cuda_communicator.py": [
+    "c4661aa7e3a393e9ea707f6bae016ed5483536cce9ed1a2b38b884c5f865ecc8",
+    "4ecd411702b3e439e88748e6f20466e3b3095e731aea185633a8d7ca00dbe48b"
+  ],
+  "vllm/model_executor/layers/attention/mla_attention.py": [
+    "af3300b09fda788591861cff8f59ef2d41b02f17164763647d75f33330406f0d",
+    "c422b2110f9f1aa633fcba23d989ee0f111b54515930866ab2d9522b999a8cfc"
+  ],
+  "vllm/model_executor/layers/fused_moe/layer.py": [
+    "c31a03a2fca34ab6d507219a4aebbb02529dd43cdf02b7325af7bc826719499d",
+    "9e33efc6a0a65ca06ee9a2db504dd773e8fb60120265532a4697fd33603aa6e5"
+  ],
+  "vllm/model_executor/layers/fused_moe/modular_kernel.py": [
+    "86d79f4b86bc6fdd5192bdf0fce83506d40955f8e23e88f9c4322c257b5a5de2",
+    "18df6d08fa4606035f1fab684fd525062ebef2af305271bb012babc701b4beff"
+  ],
+  "vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py": [
+    "f9a1563f3726f1c048fc8d36b7fe3051be959d78583113574e600d47ebfaf970",
+    "81ee0bec62fc85180e3cc479bf1bef82618087c0215e22347bd1d6adc2750d6f"
+  ],
+  "vllm/model_executor/layers/fused_moe/router/gate_linear.py": [
+    "dac35035853e6d737983b5c28c4b20615b36cf0690611d4ae034668e1704c3b5",
+    "a39ac08e9c9dc8306b33e29a1613d6d3efdb3b5b91b6a37d2570951f32528f80"
+  ],
+  "vllm/model_executor/layers/fused_moe/runner/shared_experts.py": [
+    "f217b9bbd99db5f69c8fb460b5656435ceee564830b070dab7f959859fd66bce",
+    "557b57ee91b2364d42a290ff681c727fd797afa640d23dd2bc9c2438bc345018"
+  ],
+  "vllm/model_executor/layers/logits_processor.py": [
+    "35cf8235cb529ba2d37358fe9b9e5a29f40b5c3cbcc9e6750c8480c51bd7da83",
+    "f7a24b7d18e436ff7f0825dd7166179a244785b7573183385a68dda94c8d87fc"
+  ],
+  "vllm/model_executor/layers/sparse_attn_indexer.py": [
+    "c566121e5727db57241d86fa78c9113d5c032dcba601605fbe60d81bdea5a480",
+    "fad83fed7d4241146fec5064c4c9e6b3ca826d0c7a5f48a284066b81db271132"
+  ],
+  "vllm/models/hy_v4/amd/model.py": [
+    "88c548aefb038993ffd6ecd0ad3cf6904d9c678048bdf0cb6a2b7e7485d8b898",
+    "47486575cfd77dbb769012573938e78e6be6d7792513077e2169f31ea76b7c3c"
+  ],
+  "vllm/models/hy_v4/nvidia/moe.py": [
+    "b1ee3655793c64184d8c924cc0943090353db5fb9f2c9440e9fdf5a5263ed0e8",
+    "8d229b2f77da0876f36caee8fc7e3a9b9940e73410ff9e2f07a7fdc80991d7b3"
+  ],
+  "vllm/v1/attention/backends/mla/flashmla_sparse.py": [
+    "2fdaa4f410e3723dc77f2d812320dbb9ebbeb6b31eef9485a0af25d6047d2713",
+    "90197c49a7bf60b56d3c244fea07d27f67933ae7a97d4b2c7f8270bb0d4c0a2a"
+  ],
+  "vllm/v1/attention/backends/mla/indexer.py": [
+    "6457fb5a755ca53addce7731cb56770493371ad9f3728251e7ff33515b67965c",
+    "f7fd53a02560e68409287fe8bcd651acc6589219250a79da85e531cea61737fb"
+  ],
+  "vllm/v1/core/block_pool.py": [
+    "64d304d2b431a6ce9a0a0425610122354e1ac11b6aff1ca7d467d4218183774c",
+    "f7876f72dde7c2d5612438fc0790fb908d828f2d7bc6698ffd3da1f521776042"
+  ],
+  "vllm/v1/core/sched/scheduler.py": [
+    "d76cc22257550972137df9c893505d0bd0f5d482374691e6eca4372772de501a",
+    "502600a5ef808ec062c2f55831ce9b08fac9b205656e6ad9a00c71d6c1da99b1"
+  ],
+  "vllm/v1/core/single_type_kv_cache_manager.py": [
+    "4b8c34ff759855b94a5a3a4a3a1b4784077f27077539e01509c1b3f72e75455f",
+    "ebdd58964bbcec27f787d1c10814543ba2d54ea230ce258a0686fb67a4797f72"
+  ],
+  "vllm/v1/worker/gpu/cudagraph_utils.py": [
+    "1ff1655db4ca85ad2efcd8de9b3de37f053eb68d1d22202d45301c11866b0d40",
+    "15b0c6c0b5e8b55d0cf6f372c01b0f99d3dfd463e95d8e4909f640eabdc10986"
+  ],
+  "vllm/v1/worker/gpu_worker.py": [
+    "e46a2659842b5b0238ca5d13ecb4a2dcff91f028493a7117d666edb0785a742c",
+    "e0da225753ba71c520dad15c61e9958771f6cff2fdde0739c62121988534b388"
+  ]
+}

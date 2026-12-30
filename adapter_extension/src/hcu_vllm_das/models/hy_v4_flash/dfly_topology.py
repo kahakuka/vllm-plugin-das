@@ -5,6 +5,7 @@ Target DP coordination and expert collectives remain Core runner / CT owned.
 The dense TP1 draft has no EP/DP collective and uses only its local target KV.
 """
 
+from hcu_vllm_das.hy4_decode import ACTIVE
 from copy import copy
 
 
@@ -32,8 +33,8 @@ def validate_standard_hy4_parallel(parallel, *, enforce_eager, allow_pcp_produce
         return
     if (
         type(dp) is not int
-        or dp != 16
-        or parallel.tensor_parallel_size != 1
+        or dp != (8 if ACTIVE else 16)
+        or parallel.tensor_parallel_size != (2 if ACTIVE else 1)
         or not parallel.enable_expert_parallel
         or not 0 <= parallel.data_parallel_rank < dp
         or parallel.all2all_backend
@@ -46,7 +47,7 @@ def validate_standard_hy4_parallel(parallel, *, enforce_eager, allow_pcp_produce
         )
     ):
         raise ValueError(
-            "Standard HY4 VL/DFly requires eager TP1/DP16/EP16 with fixed DeepEP HT/LL and no DBO/EPLB"
+            "Standard HY4 VL/DFly requires TP1/DP16 or DecodeBench TP2/DP8 with EP16 with fixed DeepEP HT/LL and no DBO/EPLB"
         )
 
 
@@ -68,7 +69,7 @@ def validate_rank_local_dfly_step(dp_size, dp_rank, state, *, local_reqs, dummy_
     if dp_size == 1 or dummy_run:
         return
     if (
-        dp_size != 16
+        dp_size != (8 if ACTIVE else 16)
         or state is None
         or (state.eager is not True
             and not (allow_graph_target and state.eager is False))
@@ -77,7 +78,7 @@ def validate_rank_local_dfly_step(dp_size, dp_rank, state, *, local_reqs, dummy_
         or not 0 <= local_reqs <= state.num_reqs
     ):
         raise ValueError(
-            "DP16 DFly requires the target runner's existing admitted DP synchronization"
+            "DFly requires the target runner's existing admitted DP synchronization"
         )
 
 

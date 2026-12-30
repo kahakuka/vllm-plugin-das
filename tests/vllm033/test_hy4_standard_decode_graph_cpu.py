@@ -163,3 +163,23 @@ def test_graph_draft_topology_requires_explicit_allowance(monkeypatch):
                                            allow_decode_graph=True)
     with pytest.raises(ValueError):
         validate_standard_dfly_runtime_parallel(draft, target, enforce_eager=False)
+
+
+def test_tp2_decode_bench_graph(monkeypatch):
+    enable(monkeypatch)
+    graph = policy()
+    cfg = config()
+    cfg.parallel_config.tensor_parallel_size = 2
+    cfg.parallel_config.data_parallel_size = 8
+    cfg.speculative_config.enforce_eager = False
+    cfg.speculative_config.draft_model_config.enforce_eager = False
+    cfg.kv_transfer_config = NS(kv_connector="DecodeBenchConnector",
+        kv_connector_module_path=None, kv_role="kv_both",
+        kv_connector_extra_config={"startup_fill": True})
+    assert not graph.enabled(cfg)
+    monkeypatch.setattr(graph, "ACTIVE", True)
+    assert graph.enabled(cfg)
+    cfg.kv_transfer_config.kv_connector_extra_config["startup_fill"] = False
+    assert not graph.enabled(cfg)
+    cfg.kv_transfer_config = None
+    assert not graph.enabled(cfg)

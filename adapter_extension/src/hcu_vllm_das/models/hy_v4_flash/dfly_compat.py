@@ -6,6 +6,7 @@ Calling install_compat is the opt-in; importing this module is inert. No Core
 files, shared function globals, or retired implementation modules are changed.
 Publication establishes ABI/ownership, NOT checkpoint/kernel/joint acceptance.
 """
+from hcu_vllm_das.hy4_decode import ACTIVE
 import ast
 from functools import wraps
 import hashlib
@@ -216,7 +217,7 @@ def validate_dfly_runtime(vllm_config) -> None:
             p, vllm_config.speculative_config.target_parallel_config,
             enforce_eager=target.enforce_eager, allow_pcp_producer=producer,
             allow_decode_graph=(requested(target, vllm_config.speculative_config.target_parallel_config)
-                                and vllm_config.speculative_config.enforce_eager is True))
+                                and vllm_config.speculative_config.enforce_eager is (not ACTIVE)))
     elif any(getattr(p, field, 1) != 1 for field in (
         "data_parallel_size", "pipeline_parallel_size",
         "prefill_context_parallel_size", "decode_context_parallel_size")):

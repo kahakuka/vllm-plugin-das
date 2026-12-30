@@ -6,6 +6,7 @@ The Adapter owns the activation kernel. This policy changes only an owned
 expert instance; Core still owns DP agreement and its CPU expected-M estimate.
 Restart the service when changing this policy.
 """
+from hcu_vllm_das.hy4_decode import ACTIVE
 from copy import copy
 import math
 
@@ -45,9 +46,9 @@ def _supported(cfg, moe, quant, prepare):
         and cfg.compilation_config.cudagraph_mode == CUDAGraphMode.FULL
         and (p.tensor_parallel_size, p.pipeline_parallel_size,
              p.prefill_context_parallel_size, p.decode_context_parallel_size,
-             p.data_parallel_size) == (1, 1, 1, 1, 16)
+             p.data_parallel_size) == ((2, 1, 1, 1, 8) if ACTIVE else (1, 1, 1, 1, 16))
         and p.enable_expert_parallel and not p.enable_eplb and not p.enable_elastic_ep
-        and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size) == (1, 16, 1, 16)
+        and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size) == (1, 8 if ACTIVE else 16, 1, 16)
         and actual.use_ep and actual.all2all_backend == 'deepep_low_latency'
         and (moe.num_experts, moe.num_logical_experts, moe.num_local_experts,
              moe.experts_per_token, moe.hidden_dim,
@@ -104,7 +105,7 @@ def _standard_target_supported(cfg, moe, quant, prepare):
     return (
         cfg.model_config.dtype == torch.bfloat16
         and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size)
-        == (1, 16, 1, 16)
+        == (1, 8 if ACTIVE else 16, 1, 16)
         and actual.use_ep and actual.all2all_backend == 'deepep_low_latency'
         and (moe.num_experts, moe.num_logical_experts, moe.num_local_experts,
              moe.experts_per_token, moe.hidden_dim,
@@ -131,7 +132,28 @@ def native_activation_ops(ops):
         return ops.clamp_quant_ep(
             value, limit=limit, mask_m=mask_m, expect_m=min(expect_m, 128))
 
+    def masked(a, b, out, counts, hint):
+        if hint == 32 and out.shape[:2] == (16, 1152):
+            shape = (out.shape[2], a[0].shape[2])
+            if shape in ((4096, 6144), (6144, 2048)):
+                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6}
+                logger.info_once(f'HY4 K5 HIPC72 active {shape} {config}')
+                return ops.gemm_masked(a, b, out, counts, hint, config=config)
+        if hint == 16 and out.shape[:2] in ((16, 768), (16, 864), (16, 960), (16, 1056), (16, 1152)):
+            shape = (out.shape[2], a[0].shape[2])
+            if shape in ((4096, 6144), (6144, 2048)):
+                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if out.shape[1]==960 or shape == (6144, 2048) else 8}
+                logger.info_once(f'HY4 K5 HIPC16 active {out.shape[:2]} {shape} {config}')
+                return ops.gemm_masked(a, b, out, counts, hint, config=config)
+        # The measured schedules cover the 44-token TP2 decode graph.
+        if hint == 16 and out.shape[:2] == (16, 704):
+            hint = {(4096, 6144): 16, (6144, 2048): 32}.get(
+                (out.shape[2], a[0].shape[2]), hint)
+        return ops.gemm_masked(a, b, out, counts, hint)
+
     result = copy(ops)
+    if ACTIVE:
+        result.gemm_masked = masked
     result.clamp_quant_ep = clamp_quant_ep
     return result
 
@@ -147,7 +169,7 @@ class NativeExpectedMMaskedExperts(HcuCTMaskedExperts):
             self, global_num_experts, capacity, topk)
         # Avoid undersized HIPC tiles under skew while keeping the native
         # CPU estimate and capacity fallback. Device counts remain authoritative.
-        return min(capacity, max(64, estimate))
+        return min(capacity, max(16 if ACTIVE else 64, estimate))
 
 
 def make_ll_experts(moe, quant, weights, ops, prepare):
@@ -156,8 +178,15 @@ def make_ll_experts(moe, quant, weights, ops, prepare):
         return HcuCTMaskedExperts(moe, quant, weights, ops, capacity, dispatchers)
     cfg = get_current_vllm_config()
     if _standard_target_supported(cfg, moe, quant, prepare):
-        logger.info_once('Standard HY4 LL native expected-M floor64, '
-                         'native activation persistent128 at clamp10, hint128 otherwise; '
+        if ACTIVE and capacity in (48,54,60):
+            from .peer6 import PeerGroup
+            buf = prepare.buffer
+            if not hasattr(buf, 'hy4_peer'):
+                buf.hy4_peer = PeerGroup(buf.group)
+                logger.info_once(f'HY4 EP16 IPC peer14 enabled cap={capacity}')
+            prepare.hy4_peer = buf.hy4_peer
+        logger.info_once(f'Standard HY4 LL native expected-M floor{16 if ACTIVE else 64}, '
+                         f'native activation persistent{48 if ACTIVE else 128} at clamp10, hint128 otherwise; '
                          'native math and device counts unchanged')
         return NativeExpectedMMaskedExperts(
             moe, quant, weights, native_activation_ops(ops), capacity, dispatchers)

@@ -5,6 +5,7 @@ This module has no framework imports: selection does not initialize a device,
 register a model, or turn an unrelated text/Flash/draft config into a VL model.
 """
 
+from hcu_vllm_das.hy4_decode import ACTIVE
 DIRECT_MOONCAKE_MODULE = "hcu_vllm_das.hy4_pcp_mooncake"
 
 
@@ -39,11 +40,11 @@ def validate_standard_pd_parallel(parallel, *, kv_role, enforce_eager,
     if kv_role not in ("kv_producer", "kv_consumer"):
         raise ValueError("Standard VL PD requires a producer or consumer role")
     expected = {
-        "tensor_parallel_size": 1,
+        "tensor_parallel_size": 1 if producer or not ACTIVE else 2,
         "pipeline_parallel_size": 1,
         "decode_context_parallel_size": 1,
         "prefill_context_parallel_size": 16 if producer else 1,
-        "data_parallel_size": 1 if producer else 16,
+        "data_parallel_size": 1 if producer else (8 if ACTIVE else 16),
     }
     backends = (
         ("deepep_high_throughput",)
@@ -70,7 +71,7 @@ def validate_standard_pd_parallel(parallel, *, kv_role, enforce_eager,
     ):
         raise ValueError(
             "Standard VL requires eager fixed EP16: TP1/PP1/DCP1, "
-            "PCP16/DP1 HT producer or PCP1/DP16 HT/LL decode; no DBO/EPLB/elastic EP"
+            "PCP16/DP1 HT producer or PCP1/DP16 HT/LL or TP2/DP8 DecodeBench; no DBO/EPLB/elastic EP"
         )
 
 

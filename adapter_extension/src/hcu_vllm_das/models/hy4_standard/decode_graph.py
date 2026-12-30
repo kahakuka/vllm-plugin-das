@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Opt-in standard text target Graph admission with an eager local draft.
+"""Opt-in standard text target Graph admission with an eager or captured local draft.
 
 Core owns capture, dispatch and target DP consensus. This policy does not
 change buffers, attention, routing or a producer's eager execution policy.
 """
+from hcu_vllm_das.hy4_decode import ACTIVE
 from ...environment import _flag
 
 
@@ -30,15 +31,15 @@ def requested(model, parallel):
     ):
         return False
     expected = {
-        "tensor_parallel_size": 1, "pipeline_parallel_size": 1,
+        "tensor_parallel_size": 2 if ACTIVE else 1, "pipeline_parallel_size": 1,
         "prefill_context_parallel_size": 1, "decode_context_parallel_size": 1,
-        "data_parallel_size": 16,
+        "data_parallel_size": 8 if ACTIVE else 16,
     }
     return (
         all(type(getattr(parallel, name, None)) is int
             and getattr(parallel, name) == value for name, value in expected.items())
         and type(parallel.data_parallel_rank) is int
-        and 0 <= parallel.data_parallel_rank < 16
+        and 0 <= parallel.data_parallel_rank < expected["data_parallel_size"]
         and parallel.enable_expert_parallel
         and parallel.all2all_backend == "deepep_low_latency"
         and not any(getattr(parallel, name, False) for name in (
@@ -58,8 +59,8 @@ def enabled(config):
         or compilation.cudagraph_mode.name != "FULL_AND_PIECEWISE"
         or not _flag("VLLM_USE_BREAKABLE_CUDAGRAPH", default=False)
         or spec is None or spec.method != "dfly"
-        or spec.enforce_eager is not True
-        or spec.draft_model_config.enforce_eager is not True
+        or spec.enforce_eager is not (not ACTIVE)
+        or spec.draft_model_config.enforce_eager is not (not ACTIVE)
         or config.cache_config.cache_dtype not in ("auto", "bfloat16")
         or config.lora_config is not None
         or config.attention_config.hisparse_config is not None
@@ -67,6 +68,8 @@ def enabled(config):
         return False
     transfer = config.kv_transfer_config
     from .pd_policy import DIRECT_MOONCAKE_MODULE, is_decode_bench
+    if ACTIVE:
+        return is_decode_bench(transfer)
     if transfer is None or is_decode_bench(transfer):
         return True
     return (

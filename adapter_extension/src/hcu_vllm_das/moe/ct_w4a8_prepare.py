@@ -231,6 +231,13 @@ class HcuCTLLPrepareAndFinalize(DeepEPLLPrepareAndFinalize):
             a1 = a1 * topk_weights.to(a1.dtype)
             weights = torch.ones_like(topk_weights)
         ids = topk_ids if self.global_to_physical is None else self.global_to_physical[topk_ids]
+        if hasattr(self, 'hy4_peer') and self.hy4_peer.active:
+            assert not apply_router_weight_on_input and num_experts == 256
+            received, counts, handle, hook = self.hy4_peer.dispatch(
+                a1.contiguous(), ids.long().contiguous(), self.max_tokens_per_rank)
+            self.handles[dbo_current_ubatch_id()] = handle
+            q, scale = received
+            return hook, lambda: (q, scale, mk.ExpertTokensMetadata(counts, None), None, None)
         if self.reset_before_dispatch:
             # Emit even when the previous Python call used the same layout:
             # graph replay may transition between different captured layouts.

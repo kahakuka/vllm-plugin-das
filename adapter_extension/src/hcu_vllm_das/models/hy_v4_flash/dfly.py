@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+from hcu_vllm_das.hy4_decode import ACTIVE
 from collections.abc import Iterable, Iterator
 from copy import copy, deepcopy
 from itertools import chain
@@ -630,16 +631,37 @@ class HYV4DFlyForCausalLM(nn.Module):
             callable(reduce_top_tokens)
             and is_hcu_platform()
             and hidden_states.dtype == torch.bfloat16
-            and 1 <= hidden_states.shape[0] <= 128
-            and head is not None and head.tp_size == 4
-            and (8 <= hidden_states.shape[0] <= 16 or (
-                self._wide_local_argmax and head.org_vocab_size == 120832
-            ))
+            and head is not None
+            and (
+                (ACTIVE and head.tp_size == 2 and 4 <= hidden_states.shape[0] <= 16)
+                or (not ACTIVE and head.tp_size == 4 and 1 <= hidden_states.shape[0] <= 128
+                    and (8 <= hidden_states.shape[0] <= 16 or (
+                        self._wide_local_argmax and head.org_vocab_size == 120832
+                    )))
+            )
             and head.num_embeddings == head.org_vocab_size == processor.org_vocab_size
-            and head.num_embeddings == 4 * head.num_embeddings_per_partition
+            and head.num_embeddings == head.tp_size * head.num_embeddings_per_partition
             and processor.use_all_gather and processor.scale == 1.0
             and processor.soft_cap is None and not processor.logits_as_input
         ):
+            m = hidden_states.shape[0]
+            if (ACTIVE and 8 <= m <= 12 and head.num_embeddings_per_partition == 60416
+                    and head.shard_indices.num_org_vocab_padding == 0):
+                from vllm.distributed import tensor_model_parallel_all_gather
+                from ...draft_top import local_pair, top
+                logits = processor._apply_head(head, hidden_states, None)
+                if (logits.shape == (m, 60416) and logits.is_contiguous()
+                        and logits.dtype in (torch.bfloat16, torch.float32)):
+                    start = head.shard_indices.org_vocab_start_index
+                    pair = local_pair(logits, start, 2048 if m == 8 else 4096)
+                    ids = top(tensor_model_parallel_all_gather(pair, dim=-1))
+                    if not torch.cuda.is_current_stream_capturing() and getattr(self, "_checked_top", 0) != m:
+                        from vllm.logger import init_logger
+                        if not ids.equal(reduce_top_tokens(head, hidden_states)):
+                            raise RuntimeError("HY4 draft top mismatch")
+                        self._checked_top = m
+                        init_logger("vllm.hy4.draft").info_once(f"HY4 draft top verified {m}")
+                    return ids
             return reduce_top_tokens(head, hidden_states)
         return self.compute_logits(hidden_states).argmax(dim=-1)
 

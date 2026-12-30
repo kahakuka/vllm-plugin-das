@@ -1,10 +1,11 @@
 # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
-"""Use Core's fused sigmoid router on owned HY4 DP16 low-latency runners.
+"""Use Core's fused sigmoid router on owned HY4 TP1/DP16 or TP2/DP8 low-latency runners.
 
 Core retains select_experts, capture callbacks, EPLB mapping, index dtype,
 padding masks and the actual operator. Restart when changing this policy.
 """
+from hcu_vllm_das.hy4_decode import ACTIVE
 import math
 from types import MethodType
 
@@ -38,7 +39,7 @@ def _supported_config(cfg):
         and cfg.use_v2_model_runner and cfg.compilation_config.mode==0
         and (hf.hidden_size,hf.n_routed_experts,hf.num_experts_per_tok)==(6144,256,8)
         and (p.tensor_parallel_size,p.pipeline_parallel_size,p.prefill_context_parallel_size,
-             p.decode_context_parallel_size,p.data_parallel_size)==(1,1,1,1,16)
+             p.decode_context_parallel_size,p.data_parallel_size)==((2,1,1,1,8) if ACTIVE else (1,1,1,1,16))
         and p.enable_expert_parallel and not p.enable_eplb and not p.enable_elastic_ep
         and not getattr(p,'enable_dbo',False) and getattr(p,'ubatch_size',0) in (0,1)
         and not envs.VLLM_BATCH_INVARIANT and not rocm_aiter_ops.is_fused_moe_enabled()
@@ -75,7 +76,7 @@ def _can_route(router,hidden,logits,indices_type):
         and hidden.is_contiguous() and logits.is_contiguous() and bias.is_contiguous())
 
 
-def _route(self,hidden_states,router_logits,indices_type,*,input_ids=None):
+def _select(self,hidden_states,router_logits,indices_type,*,input_ids=None):
     if not _requested() or not _can_route(self,hidden_states,router_logits,indices_type):
         return self._hcu_native_grouped_compute(self,hidden_states,router_logits,indices_type,
             input_ids=input_ids)
@@ -101,6 +102,13 @@ def attach_pcp_r16(router):
     logger.info_once('HY4 PCP16 R16 fused sigmoid routing attached')
 
 
+def _route(self,hidden_states,router_logits,indices_type,*,input_ids=None):
+    result = _select(self,hidden_states,router_logits,indices_type,input_ids=input_ids)
+    if not hasattr(self, "_hy4_slots"):
+        return result
+    weights, ids = result
+    return weights, self._hy4_slots[ids].to(ids.dtype)
+
 def attach(model,cfg):
     if not enabled(cfg):return model
     from vllm.models.hy_v4.nvidia.moe import HYV4MoEFused
@@ -115,13 +123,17 @@ def attach(model,cfg):
             continue
         parallel=runner.moe_config.moe_parallel_config
         if (parallel.all2all_backend!='deepep_low_latency'
-                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,16,1,16)
+                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,8 if ACTIVE else 16,1,16)
                 or not _routing_contract(router)
                 or router._compute_routing.__func__ is not GroupedTopKRouter._compute_routing):
             continue
+        if ACTIVE:
+            router._hy4_slots = runner.expert_map_manager.hy4_slots
         router._hcu_native_grouped_compute=router._compute_routing.__func__
         router._compute_routing=MethodType(_route,router)
         attached+=1
+    if ACTIVE and attached not in (0, 77):
+        raise RuntimeError(f"Expected 77 HY4 routers, got {attached}")
     if attached:
-        logger.info_once('HY4 native fused sigmoid routing enabled for DP16/EP16 LL')
+        logger.info_once('HY4 native fused sigmoid routing enabled for EP16 LL')
     return model

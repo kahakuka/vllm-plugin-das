@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 """Pinned PR #68296 DFly derivation for the v0.33 HCU plugin."""
+from hcu_vllm_das.hy4_decode import ACTIVE
 from copy import deepcopy
 from functools import partial
 from transformers import PreTrainedConfig
@@ -180,8 +181,8 @@ class HCUDFlySpeculativeConfig(SpeculativeConfig):
                     self.enforce_eager = True
                 if self.num_speculative_tokens is None:
                     self.num_speculative_tokens = 5
-            if not target.enforce_eager and not (decode_graph and self.enforce_eager is True):
-                raise ValueError("Standard HY4 DFly on stock Core requires explicit eager execution")
+            if not target.enforce_eager and not (decode_graph and self.enforce_eager is (not ACTIVE)):
+                raise ValueError("HY4 DFly draft execution mode does not match the decode graph")
             from ..hy4_standard.pd_policy import is_standard_vl_target
             from .dfly_topology import validate_standard_dfly_parallel
             producer = (is_standard_vl_target(target.hf_config)

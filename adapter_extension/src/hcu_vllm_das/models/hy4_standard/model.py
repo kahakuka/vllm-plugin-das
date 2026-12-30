@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Standard HY4 VL/DFly bindings around unchanged stock c440 backbones."""
 
+from hcu_vllm_das.hy4_decode import ACTIVE
 from vllm.config import CompilationMode, CUDAGraphMode
 from vllm.models.hy_v4.amd import model as native
 
@@ -111,6 +112,17 @@ class HYV4StandardModel(native.HYV4Model):
             else _BOUND_MODEL_INIT
         )
         constructor(self, vllm_config=vllm_config, prefix=prefix)
+        if ACTIVE and vllm_config.parallel_config.tensor_parallel_size == 2 and self.enable_ihc:
+            from vllm.distributed import get_tensor_model_parallel_rank
+            for i, layer in enumerate(self.layers):
+                if layer.block_type != "moe":
+                    continue
+                assert layer.self_attn.o_proj.tp_size == 2 and layer.self_attn.o_proj.reduce_results
+                layer.self_attn.o_proj.reduce_results = False
+                layer.sp_rank = get_tensor_model_parallel_rank()
+                layer.sp_in = i > 0 and self.layers[i-1].block_type == "moe"
+                layer.sp_out = i+1 < len(self.layers) and self.layers[i+1].block_type == "moe"
+                layer.mlp.sharded_input = True
         self.dfly_enabled = (
             getattr(vllm_config.speculative_config, "method", None) == "dfly"
         )

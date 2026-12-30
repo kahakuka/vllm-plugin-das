@@ -6,6 +6,7 @@ Only launch constants differ. Core owns the kernels, rounding boundaries,
 decoder loop, checkpoint parameters and graph lifecycle. Restart to change
 this policy; the master rollback or an unset child retains native layers.
 """
+from hcu_vllm_das.hy4_decode import ACTIVE
 import torch
 from types import MethodType
 
@@ -44,7 +45,23 @@ def enabled(cfg):
 
 _LAUNCH = {'_PRE_STAGE1_WARPS': 4, '_PRE_STAGE2_WARPS': 4}
 tuned_pre = bind_constructor(kernels.triton_ihc_pre, _LAUNCH)
-tuned_chain = bind_constructor(kernels.triton_ihc_post_pre_rms_norm, _LAUNCH)
+_base_tuned_chain = bind_constructor(kernels.triton_ihc_post_pre_rms_norm, dict(_LAUNCH, _BLOCK_D=2048) if ACTIVE else _LAUNCH)
+
+
+def tuned_chain(x, *args, **kwargs):
+    rows=x.shape[0]
+    if (ACTIVE and x.shape==(rows,6144) and rows in (24,27,30,33,36)
+            and x.dtype==torch.bfloat16 and not kwargs and args[0].shape==(rows,4,6144)):
+        if rows in (27, 30, 33):
+            from .ihc_prefetch import triton_ihc_post_pre_rms_norm as prefetch
+            logger.info_once(f"HY4 iHC prefetch active {rows}")
+            return prefetch(x, *args, token_first=False, warps=4, stride=12,
+                            group=2 if rows==30 else 1, preload=3)
+        from .ihc_group import triton_ihc_post_pre_rms_norm
+        logger.info_once(f"HY4 iHC group active {rows}")
+        return triton_ihc_post_pre_rms_norm(
+            x,*args,token_first=rows==36,warps=4,stride=12,group=2 if rows in (30,36) else 1)
+    return _base_tuned_chain(x,*args,**kwargs)
 
 
 def _vendor_topology(cfg):

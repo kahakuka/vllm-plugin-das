@@ -2,6 +2,7 @@
 """Distinct DSV4.1 CT W4A8 configuration, leaving official CT selection intact."""
 from __future__ import annotations
 
+from hcu_vllm_das.hy4_decode import ACTIVE
 from ..adapter_api import adapter_module as _adapter_module
 import torch
 from vllm.config import get_current_vllm_config
@@ -19,6 +20,10 @@ def validate_topology(config, moe):
     p, actual = config.parallel_config, moe.moe_parallel_config
     errors=[]
     for name in ('tensor_parallel_size','pipeline_parallel_size','decode_context_parallel_size'):
+        if (ACTIVE and name == 'tensor_parallel_size' and p.tensor_parallel_size == 2
+                and p.data_parallel_size == 8 and actual.ep_size == 16 and actual.sp_size == 2
+                and p.prefill_context_parallel_size == 1 and actual.all2all_backend == 'deepep_low_latency'):
+            continue
         if getattr(p,name) != 1: errors.append(name+' must be 1')
     if config.lora_config is not None or p.enable_eplb or p.enable_elastic_ep:
         errors.append('LoRA/EPLB/Elastic EP are outside the packed ownership contract')
@@ -45,7 +50,7 @@ def validate_topology(config, moe):
         errors.append('actual expert parallel ownership is required')
     from hcu_vllm_das.pcp_dspark_draft import moe_pcp_size
     expected_pcp = moe_pcp_size(config)
-    if actual.tp_size != 1 or actual.dp_size != p.data_parallel_size or actual.pcp_size != expected_pcp or actual.ep_size != actual.dp_size*actual.pcp_size:
+    if actual.tp_size != 1 or actual.dp_size != p.data_parallel_size or actual.pcp_size != expected_pcp or actual.ep_size != actual.dp_size*actual.pcp_size*(p.tensor_parallel_size if ACTIVE else 1):
         errors.append(
             'MoE TP/DP/PCP/EP membership mismatch: '
             f'configured={(p.tensor_parallel_size, p.data_parallel_size, p.prefill_context_parallel_size)}, '

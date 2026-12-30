@@ -1,0 +1,56 @@
+"""Token-major value projection with explicit accumulator order."""
+import torch
+import triton
+
+_seen=set()
+import triton.language as tl
+
+@triton.jit
+def _project(A,W,Y,M:tl.constexpr,BM:tl.constexpr,BN:tl.constexpr,BK:tl.constexpr,
+             SPLITS:tl.constexpr,INTERLEAVE:tl.constexpr):
+    h=tl.program_id(2)
+    row=tl.program_id(1)*BM+tl.arange(0,BM)
+    col=tl.program_id(0)*BN+tl.arange(0,BN)
+    total=tl.full((BM,BN),0.,tl.float32)
+    for part in tl.static_range(SPLITS):
+        acc=tl.full((BM,BN),0.,tl.float32)
+        for step in range(0,512//SPLITS,BK):
+            if INTERLEAVE:
+                k=part*BK+step*SPLITS+tl.arange(0,BK)
+            else:
+                k=part*(512//SPLITS)+step+tl.arange(0,BK)
+            x=tl.load(A+(row[:,None]*32+h)*512+k[None,:],mask=row[:,None]<M,other=0.)
+            w=tl.load(W+(h*512+k[:,None])*256+col[None,:])
+            acc=tl.dot(x,w,acc)
+        total+=acc
+    tl.store(Y+(row[:,None]*32+h)*256+col[None,:],total,mask=row[:,None]<M)
+
+
+def project(x,w,y,bm,bn,bk,splits,interleave,warps,stages):
+    m=x.shape[1]
+    assert x.shape==(32,m,512) and w.shape==(32,512,256) and y.shape==(m,32,256)
+    assert x.stride()==(512,16384,1) and w.is_contiguous() and y.is_contiguous()
+    _project[(256//bn,triton.cdiv(m,bm),32)](x,w,y,m,bm,bn,bk,splits,interleave,
+                                              num_warps=warps,num_stages=stages)
+    return y
+
+
+def try_project(x, w, out):
+    m=x.shape[1]
+    if not (m in (54,60,66,72) and x.shape==(32,m,512)
+            and w.shape==(32,512,256) and out.shape==(m,32,256)
+            and x.stride()==(512,16384,1) and w.is_contiguous() and out.is_contiguous()
+            and x.is_cuda and x.dtype==w.dtype==out.dtype==torch.bfloat16):
+        return False
+    cfg=(32,64,64,1,False,2,2) if m<=60 else (32,128,64,1,False,4,2)
+    project(x,w,out,*cfg)
+    if m not in _seen:
+        if torch.cuda.is_current_stream_capturing():
+            print('HY4 V projection captured',m,flush=True)
+        else:
+            ref=torch.empty_like(out)
+            torch.bmm(x,w,out=ref.transpose(0,1))
+            assert torch.equal(out,ref)
+            print('HY4 V projection verified',m,flush=True)
+        _seen.add(m)
+    return True

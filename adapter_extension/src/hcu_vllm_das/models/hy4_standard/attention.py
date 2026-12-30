@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Owned stock-c440 MLA construction; native forward bodies remain intact."""
 
+from hcu_vllm_das.hy4_decode import ACTIVE
 import ast
 import hashlib
 import inspect
@@ -162,6 +163,46 @@ class HYV4SnapshotIndexer(_STOCK_INDEXER):
         key = torch.cat((k_nope, k_pe.squeeze(1)), dim=-1)
         logger.info_once("HY4 fused Indexer FP8 query and weight preparation active")
         return hidden_states, q_fp8, key, weights
+
+    def prepare_inputs(self, hidden_states, qr, positions, rotary_emb):
+        if not ACTIVE:
+            return super().prepare_inputs(hidden_states, qr, positions, rotary_emb)
+        x, quant = qr if isinstance(qr, tuple) else (qr, None)
+        rows = x.size(0)
+        group = {60: 4, 54: 4, 66: 8, 48: 8}.get(rows)
+        rotary = getattr(rotary_emb, "rotary", None)
+        original = super().prepare_inputs
+        if not (group and quant is not None and x.dtype == torch.bfloat16 and x.is_cuda
+                and (self.n_head, self.head_dim, self.rope_dim) == (32, 128, 64)
+                and self.scale_fmt == "ue8m0" and self.quant_block_size == 128
+                and self.softmax_scale == 128 ** -0.5 and positions.shape == (3, rows)
+                and getattr(rotary, "mrope_interleaved", False)
+                and tuple(rotary.mrope_section) == (12, 10, 10)
+                and rotary.head_size == rotary.rotary_dim == 64 and not rotary.is_neox_style
+                and getattr(self.wq_b, "_hcu_lightop_int8_witness", None)
+                and get_input_quant_key(self.wq_b) == kInt8DynamicTokenSym):
+            return original(hidden_states, x, positions, rotary_emb)
+        verified = getattr(self, "_index_verified", ())
+        if rows not in verified and torch.cuda.is_current_stream_capturing():
+            return original(hidden_states, x, positions, rotary_emb)
+        from ...index_rotate import run
+        q = self.wq_b(quant)[0].view(rows, 32, 128)
+        kw = self.wk_weights_proj(hidden_states)[0]
+        k = self.k_norm(kw[:, :128])
+        cache = rotary._match_cos_sin_cache_dtype(q)
+        assert q.dtype == k.dtype == cache.dtype == torch.bfloat16
+        assert q.is_contiguous() and k.is_contiguous() and kw.shape == (rows, 160)
+        assert kw.stride(1) == 1 and cache.shape[1:] == (64,) and cache.is_contiguous()
+        result = run(q, k, kw[:, 128:], positions, cache, group)
+        if rows not in verified:
+            ref = original(hidden_states, x, positions, rotary_emb)[1:]
+            if not all(a.dtype == b.dtype and a.shape == b.shape and
+                       a.view(torch.uint8).equal(b.view(torch.uint8)) for a,b in zip(ref,result)):
+                raise RuntimeError(f"HY4 index rotation mismatch {rows}")
+            self._index_verified = (*verified, rows)
+            from vllm.logger import init_logger
+            init_logger("vllm.hy4.index").info_once(f"HY4 index rotation verified {rows}")
+        return (hidden_states, *result)
 
     def forward(self, hidden_states, qr, positions, rotary_emb):
         result = super().forward(hidden_states, qr, positions, rotary_emb)
@@ -325,14 +366,45 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         if self.indexer is not None:
             self.indexer.topk_snapshot = value
 
-    def forward(self, positions, hidden_states, llama_4_scaling=None):
+    def quantize_tp_shard(self, x, rows):
+        if (not self.skip_topk or not hasattr(self, "_joined_qkv")
+                or not self.gated_mla or self.use_hpc_gated_mla
+                or rows not in (48,54,60,66) or x.shape != (rows//2,6144)
+                or x.dtype != torch.bfloat16 or not x.is_contiguous()):
+            return None
+        from vllm.distributed import get_tp_group
+        tp = get_tp_group()
+        if tp.world_size != 2:
+            return None
+        verified = getattr(self, "_tp_quant_verified", ())
+        if rows not in verified and torch.cuda.is_current_stream_capturing():
+            return None
+        if not hasattr(tp, "_hy4_quant_group"):
+            from ...tp_quant import PeerGroup
+            tp._hy4_quant_group = PeerGroup(tp.cpu_group)
+        pair = tp._hy4_quant_group.exchange(x)
+        if rows not in verified:
+            from vllm.distributed import tensor_model_parallel_all_gather
+            from lightop.quant import per_token_quant_int8
+            from vllm.logger import init_logger
+            full = tensor_model_parallel_all_gather(x, 0)
+            ref = per_token_quant_int8(full.contiguous())
+            if not all(a.equal(b) for a,b in zip(pair,ref)):
+                raise RuntimeError(f"HY4 TP2 quant mismatch {rows}")
+            self._tp_quant_verified = (*verified, rows)
+            init_logger("vllm.hy4.tp").info_once(f"HY4 TP2 quant verified {rows}")
+        return pair
+
+    def forward(self, positions, hidden_states, llama_4_scaling=None, quant_pair=None):
         if self._shared_int8_pending:
             self._init_shared_int8()
         if self._shared_query_int8 is not None:
             self._shared_query_int8.cached = None
         if self._shared_gate_int8 is not None:
             self._shared_gate_int8.cached = None
-        if (self._gated_quant_forward is not None and hidden_states.is_contiguous()
+        if ACTIVE and self.gated_mla and not self.use_hpc_gated_mla and self.linear_gate is not None:
+            output = self._joint_gate(positions, hidden_states, llama_4_scaling, quant_pair)
+        elif (self._gated_quant_forward is not None and hidden_states.is_contiguous()
                 and get_input_quant_key(self.o_proj) == kInt8DynamicTokenSym):
             self.use_hpc_gated_mla = True
             try:
@@ -349,3 +421,185 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         return (
             self.post_proj_norm(output) if self.post_proj_norm is not None else output
         )
+
+    def _joint_gate(
+        self,
+        positions: torch.Tensor,
+        hidden_states: torch.Tensor,
+        llama_4_scaling: torch.Tensor | None = None,
+        quant_pair=None,
+    ) -> torch.Tensor:
+        gate_score = None
+        kv_c_normed = None
+        q_c = None
+        index_quant = None
+        if self.q_lora_rank is not None:
+            assert self.fused_qkv_a_proj is not None
+            assert self.q_a_layernorm is not None
+            assert self.q_b_proj is not None
+            from ...join_proj import project
+            qkv_lora, gate_score = project(self, hidden_states, quant_pair)
+            q_c, kv_lora = qkv_lora.split(
+                [self.q_lora_rank, self.kv_lora_rank + self.qk_rope_head_dim],
+                dim=-1,
+            )
+            from vllm.model_executor.layers.fusion.quant_activation import (
+                QuantizedActivation, get_input_quant_key,
+            )
+            from vllm.model_executor.layers.quantization.utils.quant_utils import (
+                kInt8DynamicTokenSym,
+            )
+            rows = qkv_lora.shape[0]
+            if (rows in (48, 54, 60, 66, 72) and qkv_lora.shape == (rows, 2624)
+                    and qkv_lora.stride() == (10816, 1) and qkv_lora.dtype == torch.bfloat16
+                    and self.q_lora_rank == 2048 and self.kv_lora_rank == 512
+                    and self.q_a_layernorm.variance_epsilon == self.kv_a_layernorm.variance_epsilon == 1.e-5
+                    and getattr(self.q_b_proj, "_hcu_lightop_int8_witness", None)
+                    and get_input_quant_key(self.q_b_proj) == kInt8DynamicTokenSym):
+                from ...pair_rms import pair
+                q_c, kv_c_normed, data, scale = pair(
+                    qkv_lora, self.q_a_layernorm.weight, self.kv_a_layernorm.weight
+                )
+                if not torch.cuda.is_current_stream_capturing() and getattr(self, "_pair_checked", 0) != rows:
+                    from vllm.logger import init_logger
+                    from lightop.quant import per_token_quant_int8
+                    ref = self.q_a_layernorm(qkv_lora[:, :2048])
+                    k_ref = self.kv_a_layernorm(kv_lora[:, :512])
+                    d, s = per_token_quant_int8(ref)
+                    if not (ref.equal(q_c) and k_ref.equal(kv_c_normed) and d.equal(data) and s.equal(scale)):
+                        raise RuntimeError("HY4 pair RMS mismatch")
+                    self._pair_checked = rows
+                    init_logger("vllm.hy4.pair").info_once(f"HY4 pair verified {rows}")
+                q_in = QuantizedActivation(data, scale, q_c.dtype, q_c.shape, kInt8DynamicTokenSym)
+                index_quant = q_in
+            else:
+                q_c = self.q_a_layernorm(q_c)
+                q_in = q_c
+            q = self.q_b_proj(q_in)[0]
+        else:
+            assert self.q_proj is not None
+            assert self.kv_a_proj_with_mqa is not None
+            q = self.q_proj(hidden_states)[0]
+            kv_lora = self.kv_a_proj_with_mqa(hidden_states)[0]
+
+        kv_c, k_pe = kv_lora.split([self.kv_lora_rank, self.qk_rope_head_dim], dim=-1)
+        if kv_c_normed is None:
+            kv_c_normed = self.kv_a_layernorm(kv_c)
+
+        q = q.view(-1, self.num_local_heads, self.qk_head_dim)
+        # Add a head dim of 1 to k_pe.
+        k_pe = k_pe.unsqueeze(1)
+        rotary = getattr(self.rotary_emb, "rotary", None)
+        rows = q.size(0)
+        neox = getattr(rotary, "is_neox_style", None)
+        group = {(48, False): 2, (54, False): 4, (60, False): 2, (66, False): 4, (48, True): 8, (54, True): 8, (60, True): 4, (66, True): 2}.get((rows, neox))
+        if (group and positions.shape == (3, rows) and positions.is_cuda
+                and rotary.head_size == rotary.rotary_dim == 64
+                and getattr(rotary, "mrope_interleaved", False)
+                and tuple(rotary.mrope_section) == (12, 10, 10)
+                and self.qk_nope_head_dim == 192 and q.shape == (rows, 32, 256)
+                and q.is_contiguous() and k_pe.shape == (rows, 1, 64)
+                and k_pe.stride()[-1] == 1 and q.dtype == k_pe.dtype == torch.bfloat16):
+            from ...strided_rotary import rotate
+            cache = rotary._match_cos_sin_cache_dtype(q)
+            assert cache.ndim == 2 and cache.shape[1] == 64 and cache.is_contiguous()
+            key = (rows, neox, cache.dtype)
+            checked = getattr(self, "_strided_rope_checked", ())
+            if key in checked:
+                rotate(q[:, :, 192:], k_pe, positions, cache, neox, group)
+            elif not torch.cuda.is_current_stream_capturing():
+                qr, kr = self.rotary_emb(positions, q[:, :, 192:].clone(), k_pe.clone())
+                rotate(q[:, :, 192:], k_pe, positions, cache, neox, group)
+                if not (qr.equal(q[:, :, 192:]) and kr.equal(k_pe)):
+                    raise RuntimeError("HY4 strided M-RoPE mismatch")
+                self._strided_rope_checked = (*checked, key)
+                from vllm.logger import init_logger
+                init_logger("vllm.hy4.rotary").info_once(f"HY4 strided M-RoPE verified {key}")
+            else:
+                q[:, :, 192:], k_pe = self.rotary_emb(positions, q[:, :, 192:], k_pe)
+        else:
+            q[..., self.qk_nope_head_dim :], k_pe = self.rotary_emb(
+                positions, q[..., self.qk_nope_head_dim :], k_pe
+            )
+
+        if llama_4_scaling is not None:
+            q *= llama_4_scaling
+
+        output_shape = (
+            q.shape[0],
+            self.num_local_heads * self.v_head_dim,
+        )
+        from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
+        if BreakableCUDAGraphCapture.current() is None:
+            if self.indexer is not None and self.is_sparse and not self.skip_topk:
+                self.indexer(hidden_states, (q_c, index_quant) if index_quant is not None else q_c, positions, self.indexer_rope_emb)
+            if self.is_sparse:
+                self.mla_attn.impl.record_logical_topk_ready()
+            attn_out = self.mla_attn(q, kv_c_normed, k_pe, output_shape=output_shape)
+        else:
+            # A breakable graph must keep the output address stable across replays.
+            attn_out = torch.empty(
+                output_shape, dtype=hidden_states.dtype, device=hidden_states.device
+            )
+            self._indexer_and_attn(
+                hidden_states, q_c, positions, q, kv_c_normed, k_pe, attn_out
+            )
+
+        if self.gated_mla and self.linear_gate is not None:
+            if self.use_hpc_gated_mla:
+                # Projection, sigmoid and the product in one launch. The gate
+                # is column-parallel and unbiased, so its local weight shard
+                # maps straight onto the local attn_out columns.
+                assert hidden_states.is_contiguous() and attn_out.is_contiguous()
+                attn_out = native.hpc_gated_mla_gemm(
+                    hidden_states,
+                    self.linear_gate.weight,
+                    attn_out,
+                )
+            else:
+                if gate_score is None:
+                    gate_score = self.linear_gate(hidden_states)[0]
+                if self.config.gating_type == "headwise":
+                    gate_score = gate_score.unsqueeze(-1)
+                    attn_out = attn_out.reshape(
+                        *attn_out.shape[:-1], -1, self.v_head_dim
+                    )
+                    attn_out = attn_out * torch.sigmoid(gate_score)
+                    attn_out = attn_out.reshape(*attn_out.shape[:-2], -1)
+                else:
+                    from ...fused_gate import gate
+                    from vllm.model_executor.layers.fusion.quant_activation import (
+                        QuantizedActivation, get_input_quant_key,
+                    )
+                    from vllm.model_executor.layers.quantization.utils.quant_utils import (
+                        kInt8DynamicTokenSym,
+                    )
+                    if (attn_out.shape == gate_score.shape == (attn_out.shape[0], 8192)
+                            and attn_out.shape[0] in (48, 54, 60, 66)
+                            and attn_out.dtype == gate_score.dtype == torch.bfloat16
+                            and attn_out.is_contiguous() and gate_score.stride(1) == 1
+                            and self.o_proj.input_is_parallel
+                            and getattr(self.o_proj, "_hcu_lightop_int8_witness", None)
+                            and get_input_quant_key(self.o_proj) == kInt8DynamicTokenSym):
+                        from ...gate72 import quant
+                        data, scale = quant(attn_out, gate_score, 8)
+                        if getattr(self, "_gate72_checked", None) != attn_out.shape[0]:
+                            if torch.cuda.is_current_stream_capturing():
+                                from vllm.logger import init_logger
+                                init_logger("vllm.hy4.gate").info_once("HY4 K5 gate72 captured")
+                            else:
+                                from lightop.quant import per_token_quant_int8
+                                ref, s = per_token_quant_int8(gate(attn_out, gate_score))
+                                if not data.equal(ref) or not scale.equal(s):
+                                    raise RuntimeError("HY4 K5 gate72 mismatch")
+                                self._gate72_checked = attn_out.shape[0]
+                                from vllm.logger import init_logger
+                                init_logger("vllm.hy4.gate").info_once("HY4 K5 gate72 verified")
+                        attn_out = QuantizedActivation(
+                            data, scale, attn_out.dtype, attn_out.shape, kInt8DynamicTokenSym
+                        )
+                    else:
+                        attn_out = gate(attn_out, gate_score)
+
+        out, _ = self.o_proj(attn_out)
+        return out

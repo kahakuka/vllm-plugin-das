@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Persistent HY4 masked activation with the native two BF16 boundaries."""
+from hcu_vllm_das.hy4_decode import ACTIVE
 import torch
 from vllm.triton_utils import tl, triton
 
@@ -9,8 +10,12 @@ from .clamped_int8_triton import _int8_rne, _value
 @triton.jit
 def _quantize(X, Q, S, COUNTS, T: tl.constexpr, COUNT_STRIDE: tl.constexpr,
               PARALLEL: tl.constexpr = 128):
-    expert = tl.program_id(0)
-    row = tl.program_id(1)
+    if PARALLEL == 48:
+        expert = tl.program_id(1)
+        row = tl.program_id(0)
+    else:
+        expert = tl.program_id(0)
+        row = tl.program_id(1)
     end = tl.load(COUNTS + expert * COUNT_STRIDE)
     cols = tl.arange(0, 2048)
     # The input spans more than 2**31 elements when T > 32768.
@@ -41,6 +46,7 @@ def quantize(value, counts, *, limit):
     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)
     if capacity:
-        _quantize[(experts, 128)](value, output, scale, counts, capacity, counts.stride(0),
-                                 num_warps=4, enable_fp_fusion=False)
+        grid = (48, experts) if ACTIVE else (experts, 128)
+        _quantize[grid](value, output, scale, counts, capacity, counts.stride(0),
+                                 PARALLEL=48 if ACTIVE else 128, num_warps=4, enable_fp_fusion=False)
     return output, scale

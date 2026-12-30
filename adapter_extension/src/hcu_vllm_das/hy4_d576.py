@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """D576 MLS policy and native-sink normalization, without GPU count readback."""
+from hcu_vllm_das.hy4_decode import ACTIVE
 import os
 from contextvars import ContextVar
 
@@ -37,7 +38,7 @@ def long_context_prefill(metadata, common, actual=None, *, prefix=None):
 
 def resident_geometry(q, kv, indices):
     return (
-        q.shape[0] > 0 and q.shape[1:] == (64, 576)
+        q.shape[0] > 0 and q.shape[1:] == (32 if ACTIVE else 64, 576)
         and kv.shape[1:] == (1, 576) and kv.shape[0] >= 2048
         and indices.shape[-1] == 2048
         and q.dtype == kv.dtype == torch.bfloat16 and indices.dtype == torch.int32
@@ -63,7 +64,27 @@ def resident_d576_with_sink(q, kv, indices, scale, sink, lengths):
 
 def sparse_entry(fallback):
     def sparse(q, kv, indices, sm_scale, d_v=512, attn_sink=None, topk_length=None, out=None):
-        if not selected.get() or d_v != 512 or not resident_geometry(q, kv, indices):
+        if (ACTIVE and not selected.get() and d_v == 512 and q.shape[0] <= 84
+                and resident_geometry(q, kv, indices)
+                and (out is None or out.is_contiguous() and out.shape == (q.shape[0], 32, 512))):
+            from .block_mla import fused
+            from vllm.logger import init_logger
+            init_logger(f'vllm.{__name__}').info_once('HY4 block D576 decode active')
+            counts = None
+            if (q.shape[0] in (48, 54, 60, 66, 72) and topk_length is not None
+                    and topk_length.numel() == q.shape[0] and topk_length.is_contiguous()
+                    and topk_length.dtype in (torch.int32, torch.int64)):
+                counts = topk_length
+                init_logger(f'vllm.{__name__}').info_once('HY4 K5 mask active')
+            elif topk_length is not None:
+                cols = torch.arange(2048, device=q.device, dtype=torch.int32)
+                indices = indices.masked_fill(cols >= topk_length.view(-1, 1, 1), -1)
+            n, d, reuse = (64,64,True)
+            if q.shape[0] in (48, 54, 60, 66, 72):
+                d = 128
+                init_logger(f'vllm.{__name__}').info_once('HY4 K5 D576 width128 active')
+            return fused(q, kv, indices, sm_scale, attn_sink, n, d, 2, reuse, out, counts)
+        if (not ACTIVE and not selected.get()) or d_v != 512 or not resident_geometry(q, kv, indices):
             return fallback(q, kv, indices, sm_scale, d_v, attn_sink, topk_length, out)
         output, maximum, lse = resident_d576_with_sink(q, kv, indices, sm_scale, attn_sink, topk_length)
         if out is not None:
