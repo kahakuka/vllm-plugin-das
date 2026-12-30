@@ -1,5 +1,0 @@
-*.tar.gz binary -eol
-*.patch -text -diff
-*.py text eol=lf
-*.sh text eol=lf
-*.json text eol=lf

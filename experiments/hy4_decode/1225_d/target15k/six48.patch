@@ -1,5 +1,0 @@
---- a/hcu_vllm_das/hy4_ll_experts.py
-+++ b/hcu_vllm_das/hy4_ll_experts.py
-@@ -138 +138 @@
--                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 8}
-+                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if shape == (6144, 2048) else 8}

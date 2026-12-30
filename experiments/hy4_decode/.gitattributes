@@ -1,6 +1,0 @@
-* text eol=lf
-*.patch -text -whitespace
-*.csv -text whitespace=cr-at-eol
-test_hy4_standard_*.py -text whitespace=cr-at-eol
-# Preserve the exact hashed Python snapshots, including terminal blank lines.
-*.py whitespace=-blank-at-eof,cr-at-eol
