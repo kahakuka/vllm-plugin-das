@@ -50,7 +50,7 @@ def _prepare(directory, manifest):
                     "-i", str(ROOT / "core.patch")], cwd=directory, check=True)
     for name, (_, after) in manifest.items():
         _verify(directory / name, after)
-    for kernel in ("pair_rms", "peer21", "tp_quant", "tp_scatter"):
+    for kernel in ("pair_rms", "peer36", "tp_row", "tp_index", "tp_scatter", "tp_heads"):
         subprocess.run(["hipcc", "-std=c++17", "-O3", "--offload-arch=gfx938",
                         "-fPIC", "-shared", "-x", "hip", str(ROOT / f"{kernel}.hip"),
                         "-o", str(directory / f"lib{kernel}.so")], check=True)

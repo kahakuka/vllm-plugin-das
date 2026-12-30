@@ -5,7 +5,7 @@ import triton.language as tl
 
 
 @triton.jit
-def _pack(A, W, PE, Y, M: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr):
+def _pack(A, W, PE, Y, M: tl.constexpr, STRIDE: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr):
     h = tl.program_id(2)
     block = tl.program_id(0)
     col = block * BN + tl.arange(0, BN)
@@ -13,14 +13,14 @@ def _pack(A, W, PE, Y, M: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr):
     k = tl.arange(0, 64)
     acc = tl.full((BM, BN), 0., tl.float32)
     for i in range(0, 192, 64):
-        x = tl.load(A + h * 256 + row[:, None] * 8192 + i + k[None, :],
+        x = tl.load(A + h * 256 + row[:, None] * STRIDE + i + k[None, :],
                     mask=row[:, None] < M, other=0.)
         w = tl.load(W + h * 98304 + i + k[:, None] + col[None, :] * 192)
         acc = tl.dot(x, w, acc)
     offset = (h + row[:, None] * 32) * 576
     tl.store(Y + offset + col[None, :], acc, mask=row[:, None] < M)
     if block == 0:
-        pe = tl.load(PE + h * 256 + row[:, None] * 8192 + k[None, :],
+        pe = tl.load(PE + h * 256 + row[:, None] * STRIDE + k[None, :],
                      mask=row[:, None] < M, other=0.)
         tl.store(Y + offset + 512 + k[None, :], pe, mask=row[:, None] < M)
 
@@ -30,10 +30,14 @@ def pack(a, w, pe, bm, bn, warps):
     if not (a.shape == (32, m, 192) and w.shape == (32, 192, 512)
             and pe.shape == (m, 32, 64) and a.is_cuda and a.device == w.device == pe.device
             and a.dtype == w.dtype == pe.dtype == torch.bfloat16
-            and a.stride() == (256, 8192, 1) and w.stride() == (98304, 1, 192)
-            and pe.stride() == (8192, 256, 1)):
+            and a.stride() in ((256, 8192, 1), (256, 12288, 1)) and w.stride() == (98304, 1, 192)
+            and pe.stride() == (a.stride(1), 256, 1)):
         return None
     y = a.new_empty((m, 32, 576))
+    if m == 72:
+        bm,bn,warps,stages,opts = 128,128,4,2,{'schedule_hint': 'memory-bound-attention'}
+    else:
+        stages,opts=1,{}
     _pack[(512 // bn, triton.cdiv(m, bm), 32)](
-        a, w, pe, y, m, bm, bn, num_warps=warps, num_stages=1)
+        a, w, pe, y, m, a.stride(1), bm, bn, num_warps=warps, num_stages=stages,**opts)
     return y

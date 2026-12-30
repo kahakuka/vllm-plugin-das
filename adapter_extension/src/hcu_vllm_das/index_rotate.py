@@ -5,7 +5,7 @@ import triton.language as tl
 
 
 @triton.jit
-def _index(Q,K,P,C,Y,Z,PS:tl.constexpr,PT:tl.constexpr,G:tl.constexpr):
+def _index(Q,K,P,C,Y,Z,PS:tl.constexpr,PT:tl.constexpr,QS:tl.constexpr,G:tl.constexpr):
     row=tl.program_id(0)
     b=tl.program_id(1)
     d=tl.arange(0,32)
@@ -22,16 +22,16 @@ def _index(Q,K,P,C,Y,Z,PS:tl.constexpr,PT:tl.constexpr,G:tl.constexpr):
     else:
         h=b*G+tl.arange(0,G)
         idx=(row*32+h)[:,None]*128+pair[None,:]
-        a,r=tl.split(tl.reshape(tl.load(Q+idx+64).to(c.dtype),(G,32,2)))
+        a,r=tl.split(tl.reshape(tl.load(Q+row*(QS-4096)+idx+64).to(c.dtype),(G,32,2)))
         hi=tl.interleave(a*c[None,:]-r*s[None,:],r*c[None,:]+a*s[None,:])
-        tl.store(Y+idx,tl.load(Q+idx))
+        tl.store(Y+idx,tl.load(Q+row*(QS-4096)+idx))
         tl.store(Y+idx+64,hi)
 
 
 def run(q,k,w,p,c,g):
     from vllm.model_executor.layers.quantization.utils.fp8_utils import per_token_group_quant_fp8
-    y=torch.empty_like(q)
+    y=torch.empty_like(q,memory_format=torch.contiguous_format)
     z=torch.empty_like(k)
-    _index[(q.size(0),32//g+1)](q,k,p,c,y,z,*p.stride(),g,num_warps=1)
+    _index[(q.size(0),32//g+1)](q,k,p,c,y,z,*p.stride(),q.stride(0),g,num_warps=1)
     quant,scale=per_token_group_quant_fp8(y.view(-1,128),128,column_major_scales=False,use_ue8m0=True)
     return quant.view_as(q),z,w*scale.view(-1,32)*128**-.5*32**-.5

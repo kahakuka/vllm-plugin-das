@@ -178,12 +178,12 @@ def make_ll_experts(moe, quant, weights, ops, prepare):
         return HcuCTMaskedExperts(moe, quant, weights, ops, capacity, dispatchers)
     cfg = get_current_vllm_config()
     if _standard_target_supported(cfg, moe, quant, prepare):
-        if ACTIVE and capacity in (48,54,60):
+        if ACTIVE and capacity == 72:
             from .peer6 import PeerGroup
             buf = prepare.buffer
             if not hasattr(buf, 'hy4_peer'):
                 buf.hy4_peer = PeerGroup(buf.group)
-                logger.info_once(f'HY4 EP16 IPC peer14 enabled cap={capacity}')
+                logger.info_once(f'HY4 EP16 IPC peer36 enabled cap={capacity}')
             prepare.hy4_peer = buf.hy4_peer
         logger.info_once(f'Standard HY4 LL native expected-M floor{16 if ACTIVE else 64}, '
                          f'native activation persistent{48 if ACTIVE else 128} at clamp10, hint128 otherwise; '

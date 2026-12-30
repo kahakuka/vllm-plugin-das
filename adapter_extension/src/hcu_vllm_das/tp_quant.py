@@ -16,7 +16,8 @@ class PeerGroup:
         assert dist.get_world_size(group)==2
         self.group=group
         self.rank=dist.get_rank(group)
-        lib=self.lib=C.CDLL(str(LIBRARY_DIR/'libtp_quant.so'))
+        root=LIBRARY_DIR
+        lib=self.lib=C.CDLL(str(root/'libtp_row.so'))
         lib.allocate.argtypes=[P,P]
         lib.open_peer.argtypes=[P,P]
         lib.release.argtypes=[P,C.c_bool]

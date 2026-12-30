@@ -35,17 +35,17 @@ exec vllm serve "$MODEL" \
   --kv-cache-dtype auto \
   --speculative-config '{"method":"dfly","enforce_eager":false,"num_speculative_tokens":5,"rejection_sample_method":"synthetic","synthetic_acceptance_length":4.0}' \
   --max-model-len 135168 \
-  --max-num-batched-tokens 60 \
-  --gpu-memory-utilization 0.90 \
+  --max-num-batched-tokens 72 \
+  --gpu-memory-utilization 0.88 \
   --enable-prefix-caching \
   --limit-mm-per-prompt '{"image":0,"video":0}' \
   --default-chat-template-kwargs '{"reasoning_effort":"no_think"}' \
   --kv-transfer-config '{"kv_connector":"DecodeBenchConnector","kv_role":"kv_both","kv_connector_extra_config":{"startup_fill":true}}' \
-  --compilation-config '{"mode":0,"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[1,2,4,6,12,18,24,30,36,42,48,54,60]}' \
+  --compilation-config '{"mode":0,"cudagraph_mode":"FULL_AND_PIECEWISE","cudagraph_capture_sizes":[1,2,4,6,12,18,24,30,36,42,48,54,60,66,72]}' \
   --data-parallel-size 8 \
   --data-parallel-size-local 8 \
   --data-parallel-address 127.0.0.1 \
   --data-parallel-rpc-port 29331 \
   --prefill-schedule-interval 1 \
   --api-server-count 8 \
-  --max-num-seqs 10
+  --max-num-seqs 12

@@ -18,13 +18,13 @@ def _project(A, W, Y, M: tl.constexpr, N: tl.constexpr, K: tl.constexpr,
     tl.store(Y + rows[:, None] * N + cols[None, :], acc, mask=rows[:, None] < M)
 
 
-def project(a, w, bm, bn, bk, warps, stages):
+def project(a, w, bm, bn, bk, warps, stages, **opts):
     m, k = a.shape
     n = w.shape[0]
     assert n % bn == k % bk == 0 and a.is_contiguous() and w.is_contiguous()
     y = torch.empty((m, n), device=a.device, dtype=torch.float32)
     _project[(n // bn, triton.cdiv(m, bm))](a, w, y, m, n, k, bm, bn, bk,
-                                             num_warps=warps, num_stages=stages)
+                                             num_warps=warps, num_stages=stages, **opts)
     return y
 
 
@@ -39,13 +39,16 @@ def apply(a, w):
            and a.is_contiguous() and w.is_contiguous())
     if not use:
         return torch.mm(a, w.t(), out_dtype=torch.float32)
-    y = project(a, w, 16 if m <= 16 else 64, 64, 128, 2, 1)
+    if m == 72:
+        y = project(a,w,*[128, 128, 128, 4, 1],**{'max_memory_cluster_dwords': 16, 'misched_regpressure': False})
+    else:
+        y = project(a, w, 16 if m <= 16 else 64, 64, 128, 2, 1)
     if m not in _seen:
         if not torch.cuda.is_current_stream_capturing():
             ref = torch.mm(a, w.t(), out_dtype=torch.float32)
             if not torch.equal(y, ref):
                 raise RuntimeError("HY4 projection mismatch")
-            print("HY4 lm44 verified", m, flush=True)
+            print("HY4 vocab128 verified" if m == 72 else "HY4 lm44 verified", m, flush=True)
         else:
             print("HY4 lm44 captured", m, flush=True)
         _seen.add(m)

@@ -169,7 +169,7 @@ class HYV4SnapshotIndexer(_STOCK_INDEXER):
             return super().prepare_inputs(hidden_states, qr, positions, rotary_emb)
         x, quant = qr if isinstance(qr, tuple) else (qr, None)
         rows = x.size(0)
-        group = {60: 4, 54: 4, 66: 8, 48: 8}.get(rows)
+        group = {72: 2, 60: 4, 54: 4, 66: 8, 48: 8}.get(rows)
         rotary = getattr(rotary_emb, "rotary", None)
         original = super().prepare_inputs
         if not (group and quant is not None and x.dtype == torch.bfloat16 and x.is_cuda
@@ -186,12 +186,12 @@ class HYV4SnapshotIndexer(_STOCK_INDEXER):
         if rows not in verified and torch.cuda.is_current_stream_capturing():
             return original(hidden_states, x, positions, rotary_emb)
         from ...index_rotate import run
-        q = self.wq_b(quant)[0].view(rows, 32, 128)
+        q = (quant if isinstance(quant, torch.Tensor) else self.wq_b(quant)[0]).view(rows, 32, 128)
         kw = self.wk_weights_proj(hidden_states)[0]
         k = self.k_norm(kw[:, :128])
         cache = rotary._match_cos_sin_cache_dtype(q)
         assert q.dtype == k.dtype == cache.dtype == torch.bfloat16
-        assert q.is_contiguous() and k.is_contiguous() and kw.shape == (rows, 160)
+        assert q.stride() in ((4096, 128, 1), (12288, 128, 1)) and k.is_contiguous() and kw.shape == (rows, 160)
         assert kw.stride(1) == 1 and cache.shape[1:] == (64,) and cache.is_contiguous()
         result = run(q, k, kw[:, 128:], positions, cache, group)
         if rows not in verified:
@@ -367,9 +367,9 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             self.indexer.topk_snapshot = value
 
     def quantize_tp_shard(self, x, rows):
-        if (not self.skip_topk or not hasattr(self, "_joined_qkv")
+        if ((not self.skip_topk and rows != 72) or not hasattr(self, "_joined_qkv")
                 or not self.gated_mla or self.use_hpc_gated_mla
-                or rows not in (48,54,60,66) or x.shape != (rows//2,6144)
+                or rows not in (48,54,60,66,72) or x.shape != (rows//2,6144)
                 or x.dtype != torch.bfloat16 or not x.is_contiguous()):
             return None
         from vllm.distributed import get_tp_group
@@ -379,6 +379,22 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         verified = getattr(self, "_tp_quant_verified", ())
         if rows not in verified and torch.cuda.is_current_stream_capturing():
             return None
+        if not self.skip_topk:
+            if not hasattr(tp, "_hy4_index_group"):
+                from ...tp_index import PeerGroup
+                tp._hy4_index_group = PeerGroup(tp.cpu_group)
+            full, data, scales = tp._hy4_index_group.exchange(x)
+            if rows not in verified:
+                from vllm.distributed import tensor_model_parallel_all_gather
+                from lightop.quant import per_token_quant_int8
+                from vllm.logger import init_logger
+                ref = tensor_model_parallel_all_gather(x, 0)
+                q, scale = per_token_quant_int8(ref.contiguous())
+                if not (full.equal(ref) and data.equal(q) and scales.equal(scale)):
+                    raise RuntimeError("HY4 index projection mismatch")
+                self._tp_quant_verified = (*verified, rows)
+                init_logger("vllm.hy4.tp").info_once(f"HY4 TP2 index verified {rows}")
+            return full, data, scales
         if not hasattr(tp, "_hy4_quant_group"):
             from ...tp_quant import PeerGroup
             tp._hy4_quant_group = PeerGroup(tp.cpu_group)
@@ -429,6 +445,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         llama_4_scaling: torch.Tensor | None = None,
         quant_pair=None,
     ) -> torch.Tensor:
+        from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
         gate_score = None
         kv_c_normed = None
         q_c = None
@@ -475,7 +492,13 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             else:
                 q_c = self.q_a_layernorm(q_c)
                 q_in = q_c
-            q = self.q_b_proj(q_in)[0]
+            if (rows == 72 and index_quant is not None and self.indexer is not None
+                    and self.is_sparse and not self.skip_topk and llama_4_scaling is None
+                    and BreakableCUDAGraphCapture.current() is None):
+                from ...twin_qb import joined
+                q, index_quant = joined(self, q_in, q_c)
+            else:
+                q = self.q_b_proj(q_in)[0]
         else:
             assert self.q_proj is not None
             assert self.kv_a_proj_with_mqa is not None
@@ -492,13 +515,13 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         rotary = getattr(self.rotary_emb, "rotary", None)
         rows = q.size(0)
         neox = getattr(rotary, "is_neox_style", None)
-        group = {(48, False): 2, (54, False): 4, (60, False): 2, (66, False): 4, (48, True): 8, (54, True): 8, (60, True): 4, (66, True): 2}.get((rows, neox))
+        group = {(72, False): 2, (72, True): 4, (48, False): 2, (54, False): 4, (60, False): 2, (66, False): 4, (48, True): 8, (54, True): 8, (60, True): 4, (66, True): 2}.get((rows, neox))
         if (group and positions.shape == (3, rows) and positions.is_cuda
                 and rotary.head_size == rotary.rotary_dim == 64
                 and getattr(rotary, "mrope_interleaved", False)
                 and tuple(rotary.mrope_section) == (12, 10, 10)
                 and self.qk_nope_head_dim == 192 and q.shape == (rows, 32, 256)
-                and q.is_contiguous() and k_pe.shape == (rows, 1, 64)
+                and q.stride() in ((8192, 256, 1), (12288, 256, 1)) and k_pe.shape == (rows, 1, 64)
                 and k_pe.stride()[-1] == 1 and q.dtype == k_pe.dtype == torch.bfloat16):
             from ...strided_rotary import rotate
             cache = rotary._match_cos_sin_cache_dtype(q)
@@ -529,7 +552,6 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             q.shape[0],
             self.num_local_heads * self.v_head_dim,
         )
-        from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
         if BreakableCUDAGraphCapture.current() is None:
             if self.indexer is not None and self.is_sparse and not self.skip_topk:
                 self.indexer(hidden_states, (q_c, index_quant) if index_quant is not None else q_c, positions, self.indexer_rope_emb)
@@ -575,7 +597,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                         kInt8DynamicTokenSym,
                     )
                     if (attn_out.shape == gate_score.shape == (attn_out.shape[0], 8192)
-                            and attn_out.shape[0] in (48, 54, 60, 66)
+                            and attn_out.shape[0] in (48, 54, 60, 66, 72)
                             and attn_out.dtype == gate_score.dtype == torch.bfloat16
                             and attn_out.is_contiguous() and gate_score.stride(1) == 1
                             and self.o_proj.input_is_parallel

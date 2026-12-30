@@ -1,0 +1,161 @@
+"""Isolated two-rank IPC transport. One ordered exchange per step."""
+import ctypes as C
+from .hy4_decode import LIBRARY_DIR
+import torch
+import torch.distributed as dist
+
+P=C.c_void_p
+I=C.c_int
+
+def checked(code):
+    if code:
+        raise RuntimeError(f'TP2 HIP error {code}')
+
+class PeerGroup:
+    def __init__(self,group):
+        assert dist.get_world_size(group)==2
+        self.group=group
+        self.rank=dist.get_rank(group)
+        self.blocks=4
+        root=LIBRARY_DIR
+        lib=self.lib=C.CDLL(str(root/'libtp_heads.so'))
+        lib.allocate.argtypes=[P,P]
+        lib.open_peer.argtypes=[P,P]
+        lib.release.argtypes=[P,C.c_bool]
+        lib.exchange.argtypes=[P,P,I,I,I,P,P,P,P,P,P,P]
+        ptr=P()
+        # Opaque HIP memory handles are exchanged on the local CPU process group.
+        handle=C.create_string_buffer(128)
+        checked(lib.allocate(C.byref(ptr),handle))
+        hs=[None]*2
+        torch.cuda.synchronize()
+        dist.all_gather_object(hs,handle.raw,group)
+        self.peers=(P*2)()
+        for i,h in enumerate(hs):
+            if i==self.rank:
+                self.peers[i]=ptr
+            else:
+                other=P()
+                checked(lib.open_peer(C.byref(other),C.create_string_buffer(h)))
+                self.peers[i]=other
+        dist.barrier(group)
+
+    def close(self):
+        torch.cuda.synchronize()
+        dist.barrier(self.group)
+        for i,ptr in enumerate(self.peers):
+            if i!=self.rank:
+                checked(self.lib.release(ptr,False))
+        dist.barrier(self.group)
+        checked(self.lib.release(self.peers[self.rank],True))
+
+
+    def exchange(self,x,m=None,l=None,out=None):
+        q=m is None
+        rows=x.shape[0]//2 if q else x.shape[0]
+        assert x.is_contiguous() and x.dtype==torch.bfloat16 and 0<rows<=39
+        assert x.shape==((2*rows,32,576) if q else (rows,64,512))
+        if out is None:
+            out=x.new_empty((rows,64,576) if q else (2*rows,32,512))
+        om=ol=None
+        if not q:
+            om=m.new_empty(2*rows,32)
+            ol=l.new_empty(2*rows,32)
+        checked(self.lib.exchange(self.peers[self.rank],self.peers[1-self.rank],
+                self.rank,rows,self.blocks,*(None if a is None else a.data_ptr() for a in (x,m,l,out,om,ol)),
+                torch.cuda.current_stream().cuda_stream))
+        return out if q else (out,om,ol)
+
+    def run(self,q,kv,ids,scale,counts,out=None,sink=None):
+        rows=q.shape[0]//2
+        sl=slice(rows*self.rank,rows*(self.rank+1))
+        y=fused(self.exchange(q),kv,ids[sl],scale,sink,None if counts is None else counts.view(-1)[sl])
+        return self.exchange(*y,out=out)
+
+"""Diagnostic fused 64-head D576 attention, one kernel block per group of selected keys."""
+import torch
+import triton
+import triton.language as tl
+
+@triton.jit
+def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
+             N:tl.constexpr, D:tl.constexpr, REUSE:tl.constexpr, FORWARD:tl.constexpr):
+    p=tl.program_id(0)
+    r=p//(2048//N)
+    h=tl.arange(0,64)
+    col=tl.arange(0,N)
+    ids=tl.load(I+r*si+p%(2048//N)*N+col)
+    valid=(ids>=0)&(ids<size)
+    if Counts is not None:
+        valid=valid & (p%(2048//N)*N+col < tl.load(Counts+r))
+    k=KV+tl.where(valid,ids,0)[:,None]*sk
+    q=Q+r*sq+h[:,None]*sh
+    d=tl.arange(0,64)
+    logits=tl.dot(tl.load(q+512+d[None,:]),tl.trans(tl.load(k+512+d[None,:])))
+    keys=()
+    for j in tl.static_range(512//D):
+        cols=j*D+tl.arange(0,D)
+        kv=tl.load(k+cols[None,:])
+        if REUSE:
+            keys+=(kv,)
+        logits=tl.dot(tl.load(q+cols[None,:]),tl.trans(kv),logits)
+    logits=tl.where(valid[None,:],logits*scale,-float('inf'))
+    m=tl.max(logits,axis=1)
+    exp=tl.exp(logits-tl.where(m==-float('inf'),0.,m)[:,None])
+    total=tl.sum(exp,axis=1)
+    tl.store(M+p*64+h,m)
+    tl.store(L+p*64+h,m+tl.log(total))
+    norm=(exp/tl.where(total>0,total,1.)[:,None]).to(tl.bfloat16)
+    for i in tl.static_range(512//D):
+        idx=i if FORWARD else 512//D-1-i
+        cols=idx*D+tl.arange(0,D)
+        if REUSE:
+            value=keys[i] if FORWARD else keys[512//D-1-i]
+        else:
+            value=tl.load(k+cols[None,:])
+        out=tl.dot(norm,value)
+        tl.store(V+p*32768+h[:,None]*512+cols[None,:],out,cache_modifier=".cs")
+
+@triton.jit
+def _cache_merge(V, M, L, S, O, OM, OL, PARTS: tl.constexpr, SINK: tl.constexpr, BLOCK: tl.constexpr, HEAD_FIRST: tl.constexpr):
+    if HEAD_FIRST:
+        row = tl.program_id(1)
+        head = tl.program_id(0)
+    else:
+        row = tl.program_id(0)
+        head = tl.program_id(1)
+    i = (row * PARTS + tl.arange(0, PARTS)) * 64 + head
+    m = tl.load(M + i)
+    x = tl.where(m == -float('inf'), -float('inf'), tl.load(L + i))
+    peak = tl.max(x, 0)
+    if SINK:
+        sink = tl.load(S + head)
+        peak = tl.maximum(peak, sink)
+    peak = tl.where(peak == -float('inf'), 0., peak)
+    w = tl.exp(x - peak)
+    z = tl.sum(w, 0)
+    j = row * 64 + head
+    if tl.program_id(2) == 0:
+        tl.store(OM + j, tl.max(m, 0))
+        tl.store(OL + j, tl.where(z > 0, peak + tl.log(z), float('inf')))
+    if SINK:
+        z += tl.exp(sink - peak)
+    cols = tl.program_id(2) * BLOCK + tl.arange(0, BLOCK)
+    v = tl.load(V + i[:, None] * 512 + cols[None, :]).to(tl.float32)
+    y = tl.sum(tl.where(w[:, None] > 0, v * w[:, None], 0.), 0)
+    tl.store(O + j * 512 + cols, tl.where(z > 0, y / z, 0.))
+
+
+def fused(q,kv,ids,scale,sink,counts):
+    rows=q.shape[0]
+    parts=32
+    v=q.new_empty(rows*parts,64,512)
+    m=q.new_empty((rows*parts,64),dtype=torch.float32)
+    l=torch.empty_like(m)
+    out=q.new_empty(rows,64,512)
+    om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
+    _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
+            kv.shape[0],counts,64,128,True,True,num_warps=4,num_stages=1,
+            waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16)
+    _cache_merge[(64,rows,2)](v,m,l,sink,out,om,ol,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
+    return out,om,ol

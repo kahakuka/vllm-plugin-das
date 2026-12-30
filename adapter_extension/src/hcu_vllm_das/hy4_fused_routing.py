@@ -104,7 +104,7 @@ def attach_pcp_r16(router):
 
 def _route(self,hidden_states,router_logits,indices_type,*,input_ids=None):
     result = _select(self,hidden_states,router_logits,indices_type,input_ids=input_ids)
-    if not hasattr(self, "_hy4_slots"):
+    if not hasattr(self, "_hy4_slots") or getattr(self, "_hy4_dispatch_slots", False):
         return result
     weights, ids = result
     return weights, self._hy4_slots[ids].to(ids.dtype)
