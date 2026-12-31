@@ -19,6 +19,34 @@ class _Mailbox:
         return self.ptr
 
 
+def local_indices(rows):
+    # All 78 target layers (including those reusing earlier top-k results)
+    # must have verified TP2 attention for this exact graph size.
+    if rows not in (54, 60, 66, 72, 78, 84, 90):
+        return False
+    from vllm.distributed import get_tp_group
+    from vllm.logger import init_logger
+    peer = getattr(get_tp_group(), "_hy4_heads", None)
+    if peer is None or not torch.cuda.is_current_stream_capturing():
+        return False
+    ready = sum(sink is not None and n == rows for sink, n in peer.sinks)
+    if ready != 78 or (rows % 12 and not getattr(peer, "boundary_ok", {}).get(rows, False)):
+        return False
+    init_logger(__name__).info_once(f"HY4 TP2 local index graph {rows} verified sinks {ready}")
+    return True
+
+
+def check_boundary(gathered, m, rows):
+    from vllm.distributed import get_tp_group
+    peer = getattr(get_tp_group(), "_hy4_heads", None)
+    if peer is None or torch.cuda.is_current_stream_capturing():
+        return
+    # Both ranks calculate the boundary request for odd batch sizes.
+    if not hasattr(peer, "boundary_ok"):
+        peer.boundary_ok = {}
+    peer.boundary_ok[rows] = peer.boundary_ok.get(rows, True) and gathered[m-6:m].equal(gathered[m:m+6])
+
+
 class PeerGroup:
     def __init__(self,group):
         assert dist.get_world_size(group)==2

@@ -37,7 +37,7 @@
   ],
   "vllm/model_executor/layers/sparse_attn_indexer.py": [
     "c566121e5727db57241d86fa78c9113d5c032dcba601605fbe60d81bdea5a480",
-    "fad83fed7d4241146fec5064c4c9e6b3ca826d0c7a5f48a284066b81db271132"
+    "5b70113e4dcbc12d944a6bf87960ca5a1bbe934b3d2c12117ef2a4b344e2d5f7"
   ],
   "vllm/models/hy_v4/amd/model.py": [
     "88c548aefb038993ffd6ecd0ad3cf6904d9c678048bdf0cb6a2b7e7485d8b898",
