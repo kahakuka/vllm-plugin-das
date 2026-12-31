@@ -69,6 +69,7 @@ def _ihc_post_pre_rms_norm_stage2(
     base_ptr,
     norm_weight_ptr,
     output_ptr,
+    router_ptr,
     post_ptr,
     HIDDEN_SIZE: tl.constexpr,
     K_TOTAL: tl.constexpr,
@@ -165,11 +166,11 @@ def _ihc_post_pre_rms_norm_stage2(
         hidden_mask = offsets < HIDDEN_SIZE
         output = saved[hidden_block_idx]
         norm_weight = norms[hidden_block_idx].to(tl.float32)
-        tl.store(
-            output_ptr + token_idx * HIDDEN_SIZE + offsets,
-            (output * reciprocal_rms * norm_weight).to(output_ptr.dtype.element_ty),
-            mask=hidden_mask,
-        )
+        value = (output * reciprocal_rms * norm_weight).to(output_ptr.dtype.element_ty)
+        loc = token_idx * HIDDEN_SIZE + offsets
+        tl.store(output_ptr + loc, value, mask=hidden_mask)
+        if router_ptr is not None:
+            tl.store(router_ptr + loc, value.to(tl.float32), mask=hidden_mask)
 
 
 def triton_ihc_post_pre_rms_norm(
@@ -189,6 +190,7 @@ def triton_ihc_post_pre_rms_norm(
     group=1,
     preload=0,
     vector=False,
+    router=None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     assert x.dim() == 2 and residual.dim() == 3 and attn_post.dim() == 2
     assert x.is_cuda and residual.is_cuda and attn_post.is_cuda
@@ -269,6 +271,7 @@ def triton_ihc_post_pre_rms_norm(
         base,
         norm_weight,
         output,
+        router,
         post,
         HIDDEN_SIZE=hidden_size,
         K_TOTAL=k_total,

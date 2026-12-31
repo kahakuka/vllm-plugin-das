@@ -41,11 +41,11 @@
   ],
   "vllm/models/hy_v4/amd/model.py": [
     "88c548aefb038993ffd6ecd0ad3cf6904d9c678048bdf0cb6a2b7e7485d8b898",
-    "75ec8602cd56110365ca4f35423c548701c06842a608912adc4c36164ddf6a7b"
+    "bfe7d1df52113c3cb22b8e382adfd85c6279abde78f429b4deccfac321c470f8"
   ],
   "vllm/models/hy_v4/nvidia/moe.py": [
     "b1ee3655793c64184d8c924cc0943090353db5fb9f2c9440e9fdf5a5263ed0e8",
-    "156e2a21f95849cc3698695dfd1867d1ab5db01dd1c57c2b4a0f29c9797c7123"
+    "76ce3e83d2c8824239e078cbb555bd0c99ee7b8b05a11d4412e47520cccfc6e1"
   ],
   "vllm/v1/attention/backends/mla/flashmla_sparse.py": [
     "2fdaa4f410e3723dc77f2d812320dbb9ebbeb6b31eef9485a0af25d6047d2713",
@@ -82,5 +82,13 @@
   "vllm/v1/worker/gpu/dp_utils.py": [
     "54d65c94d265037a939b3f97ee868e56e9cfaa3390d062f2a8ab53703366c91e",
     "e14e11c7e9fb03a5484bc8b571eaf8dfad2bb683d9c21c48da955d07fcc58338"
+  ],
+  "vllm/v1/core/kv_cache_utils.py": [
+    "de64494f8316d3e706802d1461cbf17ddbd421bb4c18946c085145aefd9846ea",
+    "bf6c7b92c37e36bd39fb51cd195ea22f0a80104ba2a784ff8e37c86f0ab285ec"
+  ],
+  "vllm/entrypoints/openai/completion/api_router.py": [
+    "1a165944d49b0255bae3fff1da204b83afefe0bfd4063932a2fe0f0b11310605",
+    "c81783282f7ca4c12a1302404f9906d81047385fb3b5e25be1d769392931bba0"
   ]
 }

@@ -381,10 +381,22 @@
 +                    post_gates = torch.cat([post_gates, torch.zeros_like(post_gates[:1])])
 +                residual = residual.chunk(2, 0)[self.sp_rank]
 +                post_gates = post_gates.chunk(2, 0)[self.sp_rank]
-@@ -229,0 +266,2 @@
+@@ -208,0 +245 @@
++        router = None
+@@ -210 +247,3 @@
+-            hidden_states, post_gates, residual = triton_ihc_post_pre_rms_norm(
++            from hcu_vllm_das.hy4_ihc_launch import mlp_input
++            hidden_states, post_gates, residual, router = mlp_input(
++                triton_ihc_post_pre_rms_norm, self.mlp,
+@@ -229 +268,6 @@
+-        hidden_states = self.mlp(hidden_states)
++        if router is None:
++            hidden_states = self.mlp(hidden_states)
++        else:
++            hidden_states = self.mlp(hidden_states, router=router)
 +        if getattr(self, "sp_out", False) and can_fuse_ihc_post_pre_rms_norm:
 +            return (hidden_states, residual, post_gates), None
-@@ -231,0 +270,2 @@
+@@ -231,0 +276,2 @@
 +        if hasattr(self, "sp_out") and not self.sp_out:
 +            hidden_states = tensor_model_parallel_all_gather(hidden_states, 0)[:rows]
 --- a/vllm/models/hy_v4/nvidia/moe.py
@@ -410,10 +422,19 @@
 @@ -153 +163 @@
 -            num_experts=self.n_routed_experts,
 +            num_experts=self.n_routed_experts, is_sequence_parallel=True,
+@@ -178 +188 @@
+-    def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
++    def forward(self, hidden_states: torch.Tensor, router=None) -> torch.Tensor:
 @@ -184,0 +195,2 @@
 +        if not getattr(self, "sharded_input", False):
 +            hidden_states = sequence_parallel_chunk(hidden_states)
-@@ -190 +202,3 @@
+@@ -185 +197,4 @@
+-        router_logits, _ = self.gate(hidden_states)
++        if router is None:
++            router_logits, _ = self.gate(hidden_states)
++        else:
++            router_logits = torch.mm(router, self.gate._hy4_weight_t)[:hidden_states.shape[0]]
+@@ -190 +205,3 @@
 -        return final_hidden_states.view(orig_shape)
 +        if getattr(self, "sharded_input", False):
 +            return final_hidden_states.view(orig_shape)
@@ -578,3 +599,60 @@
 +    )
 @@ -202,0 +211 @@
 +        hy4_full_draft=hy4_full,
+--- a/vllm/v1/core/kv_cache_utils.py
++++ b/vllm/v1/core/kv_cache_utils.py
+@@ -972,0 +973,12 @@
++    from functools import lru_cache
++
++    @lru_cache(maxsize=256)
++    def hash_group(parent, tokens):
++        hashes = []
++        for i in range(0, len(tokens), hash_block_size):
++            parent = hash_block_tokens(
++                caching_hash_fn, parent, tokens[i:i + hash_block_size], None
++            )
++            hashes.append(parent)
++        return tuple(hashes)
++
+@@ -995,0 +1008,14 @@
++        # Cache consecutive full blocks only for plain text without extra keys.
++        if (
++            not num_hash_lookahead_tokens and not mm_features
++            and request.lora_request is None and request.cache_salt is None
++            and request.prompt_embeds is None
++        ):
++            group = 16 * hash_block_size
++            while start_token_idx + group <= num_tokens:
++                end = start_token_idx + group
++                tokens = tuple(request.all_token_ids[start_token_idx:end])
++                batch = hash_group(prev_block_hash_value, tokens)
++                new_block_hashes.extend(batch)
++                prev_block_hash_value = batch[-1]
++                start_token_idx = end
+--- a/vllm/entrypoints/openai/completion/api_router.py
++++ b/vllm/entrypoints/openai/completion/api_router.py
+@@ -29 +29,23 @@
+-router = APIRouter()
++import msgspec
++from fastapi.routing import APIRoute
++
++
++class _DecodeRoute(APIRoute):
++    def get_route_handler(self):
++        handler = super().get_route_handler()
++
++        async def handle(request: Request):
++            # Prime the Starlette JSON cache. FastAPI still validates the model.
++            if request.headers.get("content-type", "").split(";")[0] == "application/json":
++                body = await request.body()
++                try:
++                    request._json = msgspec.json.decode(body)
++                except msgspec.DecodeError:
++                    # Let the regular decoder produce its usual error response.
++                    pass
++            return await handler(request)
++
++        return handle
++
++
++router = APIRouter(route_class=_DecodeRoute)

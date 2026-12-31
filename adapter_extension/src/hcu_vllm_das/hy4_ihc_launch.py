@@ -48,7 +48,21 @@ tuned_pre = bind_constructor(kernels.triton_ihc_pre, _LAUNCH)
 _base_tuned_chain = bind_constructor(kernels.triton_ihc_post_pre_rms_norm, dict(_LAUNCH, _BLOCK_D=2048) if ACTIVE else _LAUNCH)
 
 
-def tuned_chain(x, *args, **kwargs):
+def mlp_input(chain, mlp, x, *args):
+    rows = x.shape[0]
+    if (chain is tuned_chain and ACTIVE and getattr(mlp, "sharded_input", False)
+            and getattr(mlp.gate, "_hy4_weight_t", None) is not None
+            and rows in (39, 42, 45) and rows in mlp.gate._hy4_rows
+            and x.shape == (rows, 6144) and x.dtype == torch.bfloat16
+            and args[0].shape == (rows, 4, 6144)):
+        # Preserve the verified FP32 gate shape, including padding for 42 rows.
+        router = x.new_empty((46 if rows == 42 else rows, 6144), dtype=torch.float32)
+        logger.info_once(f"HY4 scheduled iHC with router active {rows}")
+        return (*chain(x, *args, router=router), router)
+    return (*chain(x, *args), None)
+
+
+def tuned_chain(x, *args, router=None, **kwargs):
     rows=x.shape[0]
     if (ACTIVE and x.shape==(rows,6144) and rows in (24,27,30,33,36,39,42,45)
             and x.dtype==torch.bfloat16 and not kwargs and args[0].shape==(rows,4,6144)):
@@ -56,7 +70,7 @@ def tuned_chain(x, *args, **kwargs):
             from .ihc4 import triton_ihc_post_pre_rms_norm as scheduled
             logger.info_once(f"HY4 scheduled iHC active {rows}")
             return scheduled(x, *args, token_first=False, warps=4, stride=9,
-                             group=1, preload=3, vector=True)
+                             group=1, preload=3, vector=True, router=router)
         if rows == 27:
             from .ihc_prefetch import triton_ihc_post_pre_rms_norm as prefetch
             logger.info_once(f"HY4 iHC prefetch active {rows}")
