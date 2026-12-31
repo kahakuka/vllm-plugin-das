@@ -76,10 +76,43 @@ def _can_route(router,hidden,logits,indices_type):
         and hidden.is_contiguous() and logits.is_contiguous() and bias.is_contiguous())
 
 
+def _pick8(logits, bias, dtype, scale, pad):
+    import ctypes as C
+    from .peer6 import checked, P, I
+    from .hy4_decode import LIBRARY_DIR
+    if not hasattr(_pick8, "kernel"):
+        kernel = C.CDLL(str(LIBRARY_DIR / "libpeer36.so")).hy4_pick8
+        kernel.argtypes = [I, I, P, P, P, P, P, C.c_float, P]
+        kernel.restype = I
+        _pick8.kernel = kernel
+    rows = logits.shape[0]
+    weights = logits.new_empty((rows, 8))
+    ids = logits.new_empty((rows, 8), dtype=dtype or torch.int32)
+    checked(_pick8.kernel(ids.element_size(), rows, logits.data_ptr(), bias.data_ptr(),
+                          weights.data_ptr(), ids.data_ptr(), pad.data_ptr() if pad is not None else None,
+                          scale, torch.cuda.current_stream(logits.device).cuda_stream))
+    return weights, ids
+
+
 def _select(self,hidden_states,router_logits,indices_type,*,input_ids=None):
     if not _requested() or not _can_route(self,hidden_states,router_logits,indices_type):
         return self._hcu_native_grouped_compute(self,hidden_states,router_logits,indices_type,
             input_ids=input_ids)
+    if (ACTIVE and hasattr(self, "_hy4_slots") and self.global_num_experts == 256
+            and router_logits.shape[0] in (27, 30, 33, 36, 39, 42, 45)
+            and router_logits.data_ptr() % 16 == self.e_score_correction_bias.data_ptr() % 16 == 0):
+        from vllm.model_executor.layers.fused_moe.router.fused_topk_bias_router import _get_padding_mask
+        pad = _get_padding_mask(router_logits.shape[0])
+        if pad is None or (pad.dtype == torch.bool and pad.is_contiguous()):
+            result = _pick8(router_logits, self.e_score_correction_bias, indices_type, self.routed_scaling_factor, pad)
+            if not torch.cuda.is_current_stream_capturing():
+                ref = fused_topk_bias(hidden_states, router_logits, self.scoring_func,
+                                      self.e_score_correction_bias, 8, True, indices_type,
+                                      input_ids, routed_scaling_factor=self.routed_scaling_factor)
+                if not all(a.equal(b) for a, b in zip(result, ref)):
+                    raise RuntimeError("HY4 wave router mismatch")
+                logger.info_once("HY4 wave router verified")
+            return result
     # One group selecting that group has no filtering effect. Keep the
     # GroupedTopKRouter type/routing_method_type; Core owns its native mask.
     return fused_topk_bias(hidden_states=hidden_states,gating_output=router_logits,

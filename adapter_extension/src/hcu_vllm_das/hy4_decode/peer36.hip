@@ -296,3 +296,52 @@ extern "C" int wide_out(Peers* p,int rank,int batch,const float* scores,const lo
     read_pair<<<1,64,0,s>>>(p->p[rank],batch,out);
     return hipGetLastError();
 }
+
+// A single wave selects eight experts from 256 biased sigmoid scores.
+// Contiguous lane assignments preserve the lower-id tie break.
+template<class Id>
+__global__ void hy4_pick(const float* x,const float* bias,float* weights,Id* ids,const bool* pad,float scale) {
+    int lane=threadIdx.x,row=blockIdx.x;
+    float p[4],priority[4];
+    float4 logits=reinterpret_cast<const float4*>(x)[row*64+lane];
+    float4 correction=reinterpret_cast<const float4*>(bias)[lane];
+    #pragma unroll
+    for(int i=0;i<4;i++) {
+        p[i]=1.f/(1.f+__expf(-reinterpret_cast<float*>(&logits)[i]));
+        priority[i]=p[i]+reinterpret_cast<float*>(&correction)[i];
+    }
+    float sum=0.f,own=0.f;
+    int id=0;
+    #pragma unroll
+    for(int k=0;k<8;k++){
+        float best=priority[0];
+        int ix=0;
+        #pragma unroll
+        for(int j=1;j<4;j++) {
+            if(priority[j]>best){best=priority[j];ix=j;}
+        }
+        float peak=best;
+        #pragma unroll
+        for(int d=32;d;d>>=1) peak=fmaxf(peak,__shfl_xor(peak,d));
+        int winner=__ffsll(__ballot(best==peak))-1;
+        float value=0;
+        #pragma unroll
+        for(int j=0;j<4;j++){
+            if(ix==j){value=p[j];if(lane==winner)priority[j]=-INFINITY;}
+        }
+        float v=__shfl(value,winner);
+        int expert=winner*4+__shfl(ix,winner);
+        sum+=v;
+        if(k==lane){id=expert;own=v;}
+    }
+    if(lane<8) {
+        int off=row*8+lane;
+        ids[off]=pad&&pad[row]?-1:id;
+        weights[off]=sum>0.f?own*(scale/sum):0.f;
+    }
+}
+extern "C" int hy4_pick8(int bytes,int rows,const float* x,const float* b,float* w,void* ids,const bool* pad,float scale,hipStream_t s){
+    if(bytes==4)hy4_pick<<<rows,64,0,s>>>(x,b,w,(int*)ids,pad,scale);
+    else hy4_pick<<<rows,64,0,s>>>(x,b,w,(long long*)ids,pad,scale);
+    return hipGetLastError();
+}
