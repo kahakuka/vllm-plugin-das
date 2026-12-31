@@ -26,7 +26,8 @@ __global__ void pair_rms(const Vec* x,const Vec* wq,const Vec* wk,Vec* q,Vec* k,
     using Reduce=hipcub::BlockReduce<float,256>;
     __shared__ Reduce::TempStorage storage;
     __shared__ float inv, factor;
-    sum=Reduce(storage).Reduce(sum,hipcub::Sum{},threads);
+    // Inactive KV lanes contribute zero to the full-block sum.
+    sum=Reduce(storage).Sum(sum);
     if(i==0) inv=rsqrtf(sum/(threads*8)+1.e-5f);
     __syncthreads();
     float peak=0;
@@ -34,12 +35,12 @@ __global__ void pair_rms(const Vec* x,const Vec* wq,const Vec* wk,Vec* q,Vec* k,
         #pragma unroll
         for(int j=0;j<8;j++){
             y.data[j]=__float2bfloat16(float(v.data[j])*inv*float(w.data[j]));
-            if(query) peak=fmaxf(peak,fabsf(float(y.data[j])));
+            peak=fmaxf(peak,fabsf(float(y.data[j])));
         }
         (query?q:k)[r*threads+i]=y;
     }
     if(!query) return;
-    peak=Reduce(storage).Reduce(peak,hipcub::Max{},256);
+    peak=Reduce(storage).Reduce(peak,hipcub::Max{});
     if(i==0) {
         peak=fmaxf(peak,1.e-10f);
         factor=127.f/peak;
