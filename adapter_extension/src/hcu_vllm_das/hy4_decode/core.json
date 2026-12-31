@@ -17,11 +17,11 @@
   ],
   "vllm/model_executor/layers/fused_moe/modular_kernel.py": [
     "86d79f4b86bc6fdd5192bdf0fce83506d40955f8e23e88f9c4322c257b5a5de2",
-    "52c231d087b47699d9e336b8e8f1a4aaa4b871e11ea791a69d71a17968193346"
+    "3921934da35aa6584af59b9629518ba1630bc2eecaaf8ed474b533bfe41c58ea"
   ],
   "vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py": [
     "f9a1563f3726f1c048fc8d36b7fe3051be959d78583113574e600d47ebfaf970",
-    "81ee0bec62fc85180e3cc479bf1bef82618087c0215e22347bd1d6adc2750d6f"
+    "caafadbbcab9cbfee925df09f0c8f817544763b18dbf33df0623eb85ee304929"
   ],
   "vllm/model_executor/layers/fused_moe/router/gate_linear.py": [
     "dac35035853e6d737983b5c28c4b20615b36cf0690611d4ae034668e1704c3b5",

@@ -358,3 +358,9 @@ extern "C" int hy4_pick8(int bytes,int rows,const float* x,const float* b,float*
     else hy4_pick<<<rows,64,0,s>>>(x,b,w,(long long*)ids,pad,scale);
     return hipGetLastError();
 }
+
+extern "C" int signal_peer(Peers* peers,int rank,hipStream_t stream){
+    notify_all<<<1,64,0,stream>>>(*peers,rank);
+    return hipGetLastError();
+}
+extern "C" Vec* receive_base(Mail* p){return &p->received[0][0];}

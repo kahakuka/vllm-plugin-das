@@ -129,7 +129,15 @@
 @@ -1304,0 +1311,2 @@
 +                    if split:
 +                        shared_experts.start_hy4_gate(shared_input, getattr(hook, "quant", None))
-@@ -1485 +1493,19 @@
+@@ -1466 +1474,6 @@
+-            self._maybe_apply_shared_experts(shared_experts, shared_experts_input)
++            send = finalize_ret[0] if isinstance(finalize_ret, tuple) else None
++            if hasattr(send, "overlap_down"):
++                with send.overlap_down():
++                    self._maybe_apply_shared_experts(shared_experts, shared_experts_input)
++            else:
++                self._maybe_apply_shared_experts(shared_experts, shared_experts_input)
+@@ -1485 +1498,19 @@
 -                    hook()
 +                    if (getattr(shared_experts, "_sum_in_op", False)
 +                            and hasattr(hook, "add_shared")
@@ -150,7 +158,7 @@
 +                        shared_experts._ep_added = True
 +                    else:
 +                        hook()
-@@ -1487,0 +1514,8 @@
+@@ -1487,0 +1519,8 @@
 +            if getattr(shared_experts, "_split_checked", False):
 +                assert shared_experts._split_gate is None
 +                if (shared_experts_input is not None and shared_experts_input.shape in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144), (39, 6144), (42, 6144), (45, 6144))
@@ -159,7 +167,7 @@
 +                    if not torch.equal(shared_experts._output[0], expected):
 +                        raise RuntimeError("HY4 interleaved shared projection mismatch")
 +                    logger.info_once("HY4 K5 shared gate verified after combine")
-@@ -1553,0 +1588,2 @@
+@@ -1553,0 +1593,2 @@
 +            shared_experts,
 +            shared_experts_input,
 --- a/vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py
@@ -168,7 +176,7 @@
 +        if hasattr(self, 'hy4_peer') and self.hy4_peer.active:
 +            recv = self.hy4_peer.combine(
 +                fused_expert_output, combine_topk_ids.long().contiguous(),
-+                combine_topk_weights.contiguous(), handle, output)
++                combine_topk_weights.contiguous(), handle, output, defer=do_recv_hook)
 +            if do_recv_hook:
 +                return recv, lambda: None
 +            recv()

@@ -1,5 +1,6 @@
 """Isolated single-node IPC transport. One ordered dispatch and combine per step."""
 import ctypes as C
+from contextlib import contextmanager
 from .hy4_decode import LIBRARY_DIR, EP_SIZE, LOCAL_EXPERTS
 import torch
 import torch.distributed as dist
@@ -45,6 +46,11 @@ class PeerGroup:
                 self.peers[i]=other
         dist.barrier(group)
 
+        lib.signal_peer.argtypes=[P,I,P]
+        lib.receive_base.argtypes=[P]
+        lib.receive_base.restype=P
+        self.destinations=torch.tensor([lib.receive_base(peer) for peer in self.peers],
+                                       device="cuda",dtype=torch.int64)
         PeerGroup.current = self
 
     def check_join(self):
@@ -93,7 +99,7 @@ class PeerGroup:
             recv.quant=(x.data_ptr(),q,scales)
         return (data,scale),count,pos,recv
 
-    def combine(self,y,ids,w,pos,out):
+    def combine(self,y,ids,w,pos,out,defer=False):
         m=ids.shape[0]
         assert pos is self.route and y.shape[1]==EP_SIZE*self.route_cap
         assert y.shape[0]==LOCAL_EXPERTS and y.shape[2]==6144 and y.dtype==out.dtype==torch.bfloat16
@@ -101,12 +107,38 @@ class PeerGroup:
         assert out.shape==(m,6144) and out.is_cuda
         assert all(t.is_contiguous() and t.device==out.device for t in (y,ids,w,pos,out))
         stream=torch.cuda.current_stream().cuda_stream
-        checked(self.lib.gather_ep(self.peers,self.rank,y.data_ptr(),pos.data_ptr(),EP_SIZE*self.route_cap,stream))
+        def gather():
+            checked(self.lib.gather_ep(self.peers,self.rank,y.data_ptr(),pos.data_ptr(),EP_SIZE*self.route_cap,stream))
         def recv():
             checked(self.lib.finish(self.peers,self.rank,m,ids.data_ptr(),w.data_ptr(),out.data_ptr(),stream))
         def add_shared(shared):
             assert shared.shape==out.shape and shared.dtype==out.dtype and shared.device==out.device
             assert shared.is_contiguous() and shared.data_ptr()!=out.data_ptr()
             checked(self.lib.finish_shared(self.peers,self.rank,m,ids.data_ptr(),w.data_ptr(),out.data_ptr(),shared.data_ptr(),stream))
+        if defer and m in (39,42,45) and torch.cuda.is_current_stream_capturing():
+            from hcu_adapter.kernels.shared_split72 import pending_combine
+
+            @contextmanager
+            def overlap_down():
+                sent = False
+                def notify():
+                    nonlocal sent
+                    assert not sent and torch.cuda.current_stream().cuda_stream == stream
+                    checked(self.lib.signal_peer(self.peers,self.rank,stream))
+                    sent = True
+                    from vllm.logger import init_logger
+                    init_logger("vllm.hy4.ep").info_once(f"HY4 overlapped EP{EP_SIZE} combine with down {m}")
+
+                token = pending_combine.set((m,EP_SIZE,y,pos,self.destinations,notify))
+                try:
+                    yield
+                finally:
+                    pending_combine.reset(token)
+                if not sent:
+                    gather()
+
+            recv.overlap_down = overlap_down
+        else:
+            gather()
         recv.add_shared=add_shared
         return recv
