@@ -233,7 +233,7 @@ class HcuCTLLPrepareAndFinalize(DeepEPLLPrepareAndFinalize):
         ids = topk_ids if self.global_to_physical is None else self.global_to_physical[topk_ids]
         if hasattr(self, 'hy4_peer') and self.hy4_peer.active:
             assert not apply_router_weight_on_input and num_experts == 256
-            if not getattr(self, "_slot_reported", False) and ids.shape[0] == 36:
+            if not getattr(self, "_slot_reported", False) and ids.shape[0] == 39:
                 print("HY4 EP16 fused slot map active", ids.dtype, flush=True)
                 self._slot_reported = True
             received, counts, handle, hook = self.hy4_peer.dispatch(

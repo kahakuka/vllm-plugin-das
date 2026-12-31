@@ -5,11 +5,11 @@
   ],
   "vllm/distributed/device_communicators/cuda_communicator.py": [
     "c4661aa7e3a393e9ea707f6bae016ed5483536cce9ed1a2b38b884c5f865ecc8",
-    "4ecd411702b3e439e88748e6f20466e3b3095e731aea185633a8d7ca00dbe48b"
+    "2eaf115bace8082c051c93f696223f4b531dbd1cb3122074a5623a7a53c7b120"
   ],
   "vllm/model_executor/layers/attention/mla_attention.py": [
     "af3300b09fda788591861cff8f59ef2d41b02f17164763647d75f33330406f0d",
-    "c422b2110f9f1aa633fcba23d989ee0f111b54515930866ab2d9522b999a8cfc"
+    "082bcac1fd9a486744437d322f0398c4cad999e6432d8472f29fa940c2ad53ff"
   ],
   "vllm/model_executor/layers/fused_moe/layer.py": [
     "c31a03a2fca34ab6d507219a4aebbb02529dd43cdf02b7325af7bc826719499d",
@@ -17,7 +17,7 @@
   ],
   "vllm/model_executor/layers/fused_moe/modular_kernel.py": [
     "86d79f4b86bc6fdd5192bdf0fce83506d40955f8e23e88f9c4322c257b5a5de2",
-    "c0cc3840494da67a0b929285894acbddb0ed767d04fe31ce05965d999b8a6b11"
+    "4f944f654cbe02cb3e25f0e3774e73534a117824388d4f5da9d64e29f87c3c4c"
   ],
   "vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py": [
     "f9a1563f3726f1c048fc8d36b7fe3051be959d78583113574e600d47ebfaf970",
@@ -29,7 +29,7 @@
   ],
   "vllm/model_executor/layers/fused_moe/runner/shared_experts.py": [
     "f217b9bbd99db5f69c8fb460b5656435ceee564830b070dab7f959859fd66bce",
-    "67b4d6fc6f5b893533da987e9e16ae59c4105efa7038f176cc5d8af58f444bba"
+    "3fabd4b4c228f169a818b2738647d34803a20b3dd09b197cf28c5f48708cb96c"
   ],
   "vllm/model_executor/layers/logits_processor.py": [
     "35cf8235cb529ba2d37358fe9b9e5a29f40b5c3cbcc9e6750c8480c51bd7da83",
@@ -45,7 +45,7 @@
   ],
   "vllm/models/hy_v4/nvidia/moe.py": [
     "b1ee3655793c64184d8c924cc0943090353db5fb9f2c9440e9fdf5a5263ed0e8",
-    "852b2adc7d3cdfbdafa6185f7d341246545ad94c7bfaaac0dd8f6175b6c4f4f9"
+    "bea3f224fc15a225dcdd12b4744b88765583256049e2fb019b3cafb5259a853f"
   ],
   "vllm/v1/attention/backends/mla/flashmla_sparse.py": [
     "2fdaa4f410e3723dc77f2d812320dbb9ebbeb6b31eef9485a0af25d6047d2713",
@@ -69,7 +69,7 @@
   ],
   "vllm/v1/worker/gpu/cudagraph_utils.py": [
     "1ff1655db4ca85ad2efcd8de9b3de37f053eb68d1d22202d45301c11866b0d40",
-    "15b0c6c0b5e8b55d0cf6f372c01b0f99d3dfd463e95d8e4909f640eabdc10986"
+    "bd6c4e81fa80db85330276cad3b3d539f4d87990163959004c798bd25a9f731e"
   ],
   "vllm/v1/worker/gpu_worker.py": [
     "e46a2659842b5b0238ca5d13ecb4a2dcff91f028493a7117d666edb0785a742c",
@@ -78,5 +78,9 @@
   "vllm/model_executor/layers/fused_moe/runner/moe_runner.py": [
     "64eee9565bdb2c599c8f3341c24e50062b80b9e625e544db44250372311289ef",
     "192962bbd00d4f772a5299a23a68424c57f5ad7058c15da4717fcda4c5603c57"
+  ],
+  "vllm/v1/worker/gpu/dp_utils.py": [
+    "54d65c94d265037a939b3f97ee868e56e9cfaa3390d062f2a8ab53703366c91e",
+    "a7e2b326c024b93ddea0e71cf66fb2ff2577cb40741ae3197522c62fffbcd783"
   ]
 }

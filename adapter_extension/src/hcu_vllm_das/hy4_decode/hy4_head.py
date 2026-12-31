@@ -39,8 +39,10 @@ def apply(a, w):
            and a.is_contiguous() and w.is_contiguous())
     if not use:
         return torch.mm(a, w.t(), out_dtype=torch.float32)
-    if m == 72:
-        y = project(a,w,*[128, 128, 128, 4, 1],**{'max_memory_cluster_dwords': 16, 'misched_regpressure': False})
+    if m == 78:
+        y = project(a,w,*[128, 128, 128, 4, 1],**{'misched_regpressure': False})
+    elif m == 72:
+        y = project(a, w, 128, 128, 128, 4, 1)
     else:
         y = project(a, w, 16 if m <= 16 else 64, 64, 128, 2, 1)
     if m not in _seen:
@@ -48,7 +50,7 @@ def apply(a, w):
             ref = torch.mm(a, w.t(), out_dtype=torch.float32)
             if not torch.equal(y, ref):
                 raise RuntimeError("HY4 projection mismatch")
-            print("HY4 vocab128 verified" if m == 72 else "HY4 lm44 verified", m, flush=True)
+            print("HY4 vocab128 verified" if m in (72, 78) else "HY4 lm44 verified", m, flush=True)
         else:
             print("HY4 lm44 captured", m, flush=True)
         _seen.add(m)

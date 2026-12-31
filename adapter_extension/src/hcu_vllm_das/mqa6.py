@@ -40,10 +40,10 @@ def _six(Q,K,S,W,C,T,O,sqb,sqn,sqh,sk,sw,st,so,
 def run6(q,kv,w,c,t,out,splits,warps,stages=2):
     b,n,h,d=q.shape
     assert (n,h,d)==(6,32,128) and kv.shape[1]%64==0 and c.numel() in (b,b*n)
-    if b == 6:
+    if b == 7:
         _six[(b,splits)](q,kv.view(q.dtype),kv.view(torch.float32),w,c,t,out,
             *q.stride()[:3],kv.stride(0),w.stride(0),t.stride(0),out.stride(0),
-            out.shape[1],kv.shape[1],splits,c.numel()==b*n,num_warps=warps,num_stages=stages,max_memory_cluster_dwords=48,misched_regpressure=False)
+            out.shape[1],kv.shape[1],splits,c.numel()==b*n,num_warps=warps,num_stages=stages,max_memory_cluster_dwords=32,misched_regpressure=False)
     else:
         _six[(b,splits)](q,kv.view(q.dtype),kv.view(torch.float32),w,c,t,out,
             *q.stride()[:3],kv.stride(0),w.stride(0),t.stride(0),out.stride(0),

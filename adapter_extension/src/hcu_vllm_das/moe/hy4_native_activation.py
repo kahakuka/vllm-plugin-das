@@ -33,6 +33,37 @@ def _quantize(X, Q, S, COUNTS, T: tl.constexpr, COUNT_STRIDE: tl.constexpr,
         row += PARALLEL
 
 
+@triton.jit
+def _balanced_quantize(X, Q, S, COUNTS, T: tl.constexpr, STRIDE: tl.constexpr,
+                       N: tl.constexpr, STRIPE: tl.constexpr, METHOD: tl.constexpr):
+    pid = tl.program_id(0)
+    experts = tl.arange(0, 16)
+    counts = tl.load(COUNTS + experts * STRIDE)
+    if METHOD == 0:
+        ends = tl.cumsum(counts, axis=0)
+    else:
+        ends = tl.sum(tl.where(experts[None, :] <= experts[:, None], counts[None, :], 0), axis=1)
+    row = pid
+    cols = tl.arange(0, 2048)
+    while row < tl.max(ends, axis=0):
+        if STRIPE == 0:
+            expert = tl.sum((row >= ends).to(tl.int32), axis=0)
+            start = tl.max(tl.where(row >= ends, ends, 0), axis=0)
+            index = expert * T + row - start
+        else:
+            start = ends - counts
+            index = tl.sum(tl.where((row >= start) & (row < ends), experts * T + row - start, 0), axis=0)
+        offset = index * 4096
+        value = _value(tl.load(X + offset + cols),
+                       tl.load(X + offset + 2048 + cols))
+        amax = tl.maximum(tl.max(tl.abs(value), 0), 1.e-10)
+        scale = tl.div_rn(amax, 127.)
+        inverse = tl.div_rn(127., amax)
+        tl.store(Q + index * 2048 + cols, _int8_rne(value, inverse))
+        tl.store(S + index, scale)
+        row += N
+
+
 def quantize(value, counts, *, limit):
     """Counts are GPU-owned; callers guarantee each count lies in [0, T]."""
     if (value.ndim != 3 or value.shape[0] != 16 or value.shape[2] != 4096
@@ -45,7 +76,10 @@ def quantize(value, counts, *, limit):
     experts, capacity, _ = value.shape
     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)
-    if capacity:
+    if ACTIVE and capacity == 1248:
+        _balanced_quantize[(256,)](value, output, scale, counts, capacity, counts.stride(0),
+                                         256, 1, 1, num_warps=4, enable_fp_fusion=False)
+    elif capacity:
         grid = (48, experts) if ACTIVE else (experts, 128)
         _quantize[grid](value, output, scale, counts, capacity, counts.stride(0),
                                  PARALLEL=48 if ACTIVE else 128, num_warps=4, enable_fp_fusion=False)

@@ -50,7 +50,7 @@ class PeerGroup:
 
     def exchange(self,x):
         m=x.shape[0]//2
-        assert x.shape==(2*m,6144) and 0<m<=36 and x.is_contiguous()
+        assert x.shape==(2*m,6144) and 0<m<=39 and x.is_contiguous()
         assert x.is_cuda and x.dtype==torch.bfloat16 and x.data_ptr()%16==0
         data=x.new_empty((m,6144))
         checked(self.lib.exchange(self.peers[self.rank],self.peers[1-self.rank],
@@ -64,7 +64,7 @@ def reduce_shard(layer,x,standard):
 
     tp = get_tp_group()
     rows = x.shape[0]
-    if (tp.world_size != 2 or rows not in (48,54,60,66,72)
+    if (tp.world_size != 2 or rows not in (48,54,60,66,72,78)
             or x.shape != (rows,6144) or x.dtype != torch.bfloat16
             or not x.is_contiguous() or x.data_ptr()%16):
         return standard(x,0)

@@ -86,6 +86,7 @@ class DFlyCudaGraphManager(CudaGraphManager):
         ] = {}
 
     def release_graphs(self) -> None:
+        self.wide_graph = None
         super().release_graphs()
         self.full_attention_states.clear()
 
@@ -467,9 +468,27 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
                 # captures forward(NONE). NONE is not evidence of eager mode.
                 manager.full_attention_states[desc] = (metadata, slots)
 
+            from ...hy4_decode import ACTIVE
+            wide = (
+                ACTIVE and batch == 13 and self.dp_size == 8
+                and desc.cg_mode == CUDAGraphMode.FULL
+                and not self.enable_adaptive_verification and self.draft_logits is None
+            )
+
+            def wide_forward() -> None:
+                self._wide_draft = True
+                try:
+                    self._run_query_model(count, metadata, slots, CUDAGraphMode.NONE)
+                finally:
+                    self._wide_draft = False
+
             def forward(cg_mode: CUDAGraphMode) -> None:
                 self._run_query_model(count, metadata, slots, cg_mode)
+                if wide and warmup:
+                    wide_forward()
 
+            if wide and not warmup:
+                forward.hy4_wide = wide_forward
             return forward
 
         try:
@@ -566,6 +585,22 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
     def _sample_step(self, step: int, hidden: torch.Tensor) -> torch.Tensor:
         """The draft tokens at query offset `step + 1` of every row."""
         if not self.enable_adaptive_verification and self.draft_logits is None:
+            if getattr(self, "_wide_draft", False):
+                from ...wide_draft import PeerGroup, pick, CFG
+                peer = PeerGroup.current
+                head = self.model.lm_head
+                proc = self.model.logits_processor
+                assert proc.head_dtype == torch.float32 and proc.scale == 1.0
+                assert proc.soft_cap is None and not proc.logits_as_input
+                assert head.tp_size == 2 and head.org_vocab_size == 120832
+                assert head.shard_indices.org_vocab_start_index == peer.rank % 2 * 60416
+                assert head.weight.shape == (60416, 6144) and head.weight.dtype == torch.bfloat16
+                ids = pick(peer, hidden, head.weight, CFG)
+                if not torch.cuda.is_current_stream_capturing():
+                    if not torch.equal(ids, self.model.greedy_draft_tokens(hidden)):
+                        raise RuntimeError("HY4 wide draft token mismatch")
+                    print("HY4 wide draft tokens verified", flush=True)
+                return ids
             return self.model.greedy_draft_tokens(hidden)
         batch = hidden.shape[0]
         # Draws are keyed by the position before the predicted token.
@@ -802,7 +837,18 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
             # buffers the graph reads.
             assert self.cudagraph_manager is not None
             self._refresh_full_graph_attention(descriptor, metadata, draft_slots)
-            self.cudagraph_manager.run_fullgraph(descriptor)
+            wide_graph = getattr(self.cudagraph_manager, "wide_graph", None)
+            if (wide_graph is not None and not dummy_run
+                    and getattr(dp_sync_state, "hy4_full_draft", False)):
+                from vllm.model_executor.offloader.base import get_offloader
+                assert batch == padded_batch == 13 and num_speculative_tokens == 5
+                get_offloader().sync_prev_onload()
+                wide_graph.replay()
+                if not getattr(self, "_wide_logged", False):
+                    print("HY4 wide draft active", flush=True)
+                    self._wide_logged = True
+            else:
+                self.cudagraph_manager.run_fullgraph(descriptor)
         else:
             self._run_query_model(
                 padded_count, metadata, draft_slots, descriptor.cg_mode

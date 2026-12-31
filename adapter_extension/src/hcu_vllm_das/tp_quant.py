@@ -51,7 +51,7 @@ class PeerGroup:
 
     def exchange(self,x):
         m=x.shape[0]
-        assert x.shape==(m,6144) and 0<m<=36 and x.is_contiguous()
+        assert x.shape==(m,6144) and 0<m<=39 and x.is_contiguous()
         assert x.is_cuda and x.dtype==torch.bfloat16
         data=x.new_empty((2*m,6144),dtype=torch.int8)
         scales=x.new_empty((2*m,1),dtype=torch.float32)

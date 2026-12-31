@@ -7,7 +7,7 @@ using B=__hip_bfloat16;
 struct alignas(16) Vec { B x[8]; };
 struct alignas(8) Code { signed char x[8]; };
 struct alignas(16) Route { int e[8]; };
-constexpr int R=16, T=72, V=768;
+constexpr int R=16, T=78, V=768;
 struct Mail {
     unsigned int signals[R], step;
     int active[R];
@@ -135,14 +135,16 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
     int src=blockIdx.x%R, i=threadIdx.x;
     if(i==0) wait_for(me,src);
     __syncthreads();
-    int rows=me->active[src];
+    int rows=((volatile Mail*)me)->active[src];
+    if((unsigned)rows>T) __builtin_trap();
+    if(blockIdx.x<R && !i) pos[R*T+src/8].e[src%8]=rows;
     for(int row=blockIdx.x/R;row<rows;row+=T/2){
         int r=src*T+row;
         int idx=-1;
         if(i<8){
             int e=me->route[r].e[i]-rank*16;
             if(e>=0 && e<16){
-                idx=e*cap+atomicAdd(counts+e,1);
+                int j=atomicAdd(counts+e,1); if((unsigned)j>=cap)__builtin_trap(); idx=e*cap+j;
                 scale[idx]=me->scale[r];
             }
             pos[r].e[i]=idx;
@@ -156,6 +158,7 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
         while(mask){
             int k=__ffs(mask)-1;
             int slot=__shfl(idx,k,64);
+            if((unsigned)slot>=R*cap) __builtin_trap();
             auto* dst=reinterpret_cast<uint4*>(q+slot*V);
             #pragma unroll
             for(int j=0;j<6;j++) dst[64*j+i]=packet[j];
@@ -163,9 +166,10 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
         }
     }
 }
-__global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos){
+__global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos,int cap){
     int src=blockIdx.x%R, i=threadIdx.x;
-    int rows=peers.p[rank]->active[src];
+    int rows=pos[R*T+src/8].e[src%8];
+    if((unsigned)rows>T) __builtin_trap();
     for(int row=blockIdx.x/R;row<rows;row+=T/2){
         int r=src*T+row;
         int idx=(i%64)<8?pos[r].e[i%64]:-1;
@@ -173,6 +177,7 @@ __global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos){
         while(mask){
             int k=__ffs(mask)-1;
             int slot=__shfl(idx,k,64);
+            if((unsigned)slot>=R*cap) __builtin_trap();
             auto* dst=peers.p[r/T]->received[(r%T)*8+k];
             #pragma unroll
             for(int j=0;j<3;j++) dst[256*j+i]=y[slot*V+256*j+i];
@@ -215,8 +220,8 @@ extern "C" int received(Peers* peers,int rank,int cap,Code* q,float* scales,int*
     unpack<<<R*T/2,64,0,stream>>>(peers->p[rank],rank,cap,q,scales,counts,pos);
     return hipGetLastError();
 }
-extern "C" int gather_ep(Peers* peers,int rank,const Vec* y,const Route* pos,hipStream_t stream){
-    combine<<<R*T/2,256,0,stream>>>(*peers,rank,y,pos);
+extern "C" int gather_ep(Peers* peers,int rank,const Vec* y,const Route* pos,int cap,hipStream_t stream){
+    combine<<<R*T/2,256,0,stream>>>(*peers,rank,y,pos,cap);
     notify_all<<<1,64,0,stream>>>(*peers,rank);
     return hipGetLastError();
 }
@@ -236,5 +241,60 @@ extern "C" int sample_timers(unsigned long long* dst,hipStream_t stream) {
 
 extern "C" int finish_shared(Peers* peers,int rank,int rows,const long* ids,const float* w,Vec* out,const Vec* shared,hipStream_t stream){
     reduce<true><<<rows*3,256,0,stream>>>(peers->p[rank],ids,w,out,shared);
+    return hipGetLastError();
+}
+
+// The existing EP16 mailbox is idle between final-layer combine and the next
+// target forward. Use disjoint payload/received regions for the two phases.
+constexpr int DRAFT_M=13;
+__global__ void distribute_hidden(Peers peers,int rank,const Vec* x){
+    int dst=2*(blockIdx.x%8)+(rank%2), row=blockIdx.x/8;
+    Vec* y=reinterpret_cast<Vec*>(peers.p[dst]->payload);
+    int j=row*V+threadIdx.x;
+    #pragma unroll
+    for(int k=0;k<3;k++,j+=256) y[rank/2*DRAFT_M*V+j]=x[j];
+}
+__global__ void read_hidden(Mail* me,int rank,Vec* y){
+    int j=blockIdx.x*V+threadIdx.x;
+    if(threadIdx.x<2) wait_for(me,2*(blockIdx.x/DRAFT_M)+threadIdx.x);
+    __syncthreads();
+    auto* x=reinterpret_cast<const Vec*>(me->payload);
+    #pragma unroll
+    for(int k=0;k<3;k++,j+=256) y[j]=x[j];
+}
+__global__ void distribute_pair(Peers peers,int rank,const float* scores,const long* ids){
+    int dst=blockIdx.x, i=threadIdx.x;
+    auto* pairs=reinterpret_cast<float2*>(peers.p[dst]->received);
+    int offset=rank%2*8+rank/2;
+    if(i<DRAFT_M){
+        int j=dst/2*DRAFT_M+i;
+        pairs[i*R+offset]=make_float2(scores[j],float(ids[j]+offset*7552));
+    }
+}
+__global__ void read_pair(Mail* me,long* out){
+    int i=threadIdx.x;
+    if(i<R)wait_for(me,i);
+    __syncthreads();
+    if(i<DRAFT_M){
+        auto* p=reinterpret_cast<const float2*>(me->received)+i*R;
+        float2 best=p[0];
+        #pragma unroll
+        for(int k=1;k<R;k++){
+            float2 b=p[k];
+            if(!isnan(best.x)&&(isnan(b.x)||b.x>best.x)) best=b;
+        }
+        out[i]=long(best.y);
+    }
+}
+extern "C" int wide_in(Peers* p,int rank,const Vec* x,Vec* y,hipStream_t s){
+    distribute_hidden<<<8*DRAFT_M,256,0,s>>>(*p,rank,x);
+    notify_all<<<1,64,0,s>>>(*p,rank);
+    read_hidden<<<8*DRAFT_M,256,0,s>>>(p->p[rank],rank,y);
+    return hipGetLastError();
+}
+extern "C" int wide_out(Peers* p,int rank,const float* scores,const long* ids,long* out,hipStream_t s){
+    distribute_pair<<<R,64,0,s>>>(*p,rank,scores,ids);
+    notify_all<<<1,64,0,s>>>(*p,rank);
+    read_pair<<<1,64,0,s>>>(p->p[rank],out);
     return hipGetLastError();
 }

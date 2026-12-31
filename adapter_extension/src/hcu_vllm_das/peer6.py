@@ -15,6 +15,7 @@ class PeerGroup:
     active = False
     def __init__(self,group):
         assert dist.get_world_size(group)==16
+        self.route=torch.empty((16*78+2,8),device="cuda",dtype=torch.int32)
         self.group=group
         self.rank=dist.get_rank(group)
         root=LIBRARY_DIR
@@ -24,7 +25,7 @@ class PeerGroup:
         lib.release.argtypes=[P,C.c_bool]
         lib.scatter.argtypes=[P,I,I]+[P]*7
         lib.received.argtypes=[P,I,I]+[P]*5
-        lib.gather_ep.argtypes=[P,I]+[P]*3
+        lib.gather_ep.argtypes=[P,I,P,P,I,P]
         lib.finish.argtypes=[P,I,I]+[P]*4
         lib.finish_shared.argtypes=[P,I,I]+[P]*5
         ptr=P()
@@ -71,12 +72,13 @@ class PeerGroup:
         assert slots.dtype==torch.long and slots.shape==(257,) and slots.device==x.device and slots.is_contiguous()
         m=x.shape[0]
         assert x.shape==(m,6144) and x.dtype==torch.bfloat16 and x.is_cuda and x.is_contiguous()
-        assert 1<=m<=min(cap,72) and ids.shape==(m,8) and ids.dtype==torch.long
+        assert 1<=m<=min(cap,78) and ids.shape==(m,8) and ids.dtype==torch.long
         assert ids.is_contiguous() and ids.device==x.device
         data=x.new_empty((16,16*cap,6144),dtype=torch.int8)
         scale=x.new_empty((16,16*cap,1),dtype=torch.float32)
         count=x.new_empty((16,),dtype=torch.int32)
-        pos=x.new_empty((16*72,8),dtype=torch.int32)
+        pos=self.route
+        self.route_cap=cap
         stream=torch.cuda.current_stream().cuda_stream
         share=m in (36,39)
         if share:
@@ -93,12 +95,13 @@ class PeerGroup:
 
     def combine(self,y,ids,w,pos,out):
         m=ids.shape[0]
+        assert pos is self.route and y.shape[1]==16*self.route_cap
         assert y.shape[0]==16 and y.shape[2]==6144 and y.dtype==out.dtype==torch.bfloat16
         assert w.shape==ids.shape==(m,8) and w.dtype==torch.float32 and ids.dtype==torch.long
         assert out.shape==(m,6144) and out.is_cuda
         assert all(t.is_contiguous() and t.device==out.device for t in (y,ids,w,pos,out))
         stream=torch.cuda.current_stream().cuda_stream
-        checked(self.lib.gather_ep(self.peers,self.rank,y.data_ptr(),pos.data_ptr(),stream))
+        checked(self.lib.gather_ep(self.peers,self.rank,y.data_ptr(),pos.data_ptr(),16*self.route_cap,stream))
         def recv():
             checked(self.lib.finish(self.peers,self.rank,m,ids.data_ptr(),w.data_ptr(),out.data_ptr(),stream))
         def add_shared(shared):

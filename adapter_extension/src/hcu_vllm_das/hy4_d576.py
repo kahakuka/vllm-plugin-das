@@ -71,7 +71,7 @@ def sparse_entry(fallback):
             from vllm.logger import init_logger
             init_logger(f'vllm.{__name__}').info_once('HY4 block D576 decode active')
             counts = None
-            if (q.shape[0] in (48, 54, 60, 66, 72) and topk_length is not None
+            if (q.shape[0] in (48, 54, 60, 66, 72, 78) and topk_length is not None
                     and topk_length.numel() == q.shape[0] and topk_length.is_contiguous()
                     and topk_length.dtype in (torch.int32, torch.int64)):
                 counts = topk_length
@@ -80,12 +80,12 @@ def sparse_entry(fallback):
                 cols = torch.arange(2048, device=q.device, dtype=torch.int32)
                 indices = indices.masked_fill(cols >= topk_length.view(-1, 1, 1), -1)
             n, d, reuse = (64,64,True)
-            if q.shape[0] in (48, 54, 60, 66, 72):
+            if q.shape[0] in (48, 54, 60, 66, 72, 78):
                 d = 128
                 init_logger(f'vllm.{__name__}').info_once('HY4 K5 D576 width128 active')
-            if (q.shape[0] == 72 and q.is_contiguous()
+            if (q.shape[0] == 78 and q.is_contiguous()
                     and (attn_sink is None or attn_sink.shape == (32,) and attn_sink.is_contiguous())
-                    and indices.shape == (72,1,2048) and counts is not None
+                    and indices.shape == (78,1,2048) and counts is not None
                     and (out is None or out.dtype == q.dtype and out.device == q.device)):
                 from vllm.distributed import get_tp_group
                 tp = get_tp_group()
@@ -104,7 +104,7 @@ def sparse_entry(fallback):
                         if not all(x.equal(y) for x, y in zip(test, reference)):
                             raise RuntimeError("HY4 TP2 heads verification failed")
                         peer.sinks[attn_sink] = full
-                        init_logger(f'vllm.{__name__}').info_once("HY4 TP2 heads 72 verified tp_heads 4")
+                        init_logger(f'vllm.{__name__}').info_once("HY4 TP2 heads 78 verified tp_heads 8")
                     if attn_sink in peer.sinks:
                         if capturing:
                             init_logger(f'vllm.{__name__}').info_once(f"HY4 TP2 graph sink={attn_sink is not None}")

@@ -11,18 +11,28 @@ def checked(code):
     if code:
         raise RuntimeError(f'TP2 HIP error {code}')
 
+class _Mailbox:
+    dtype = torch.bfloat16
+    def __init__(self, ptr):
+        self.ptr = ptr
+    def data_ptr(self):
+        return self.ptr
+
+
 class PeerGroup:
     def __init__(self,group):
         assert dist.get_world_size(group)==2
         self.group=group
         self.rank=dist.get_rank(group)
-        self.blocks=4
+        self.blocks=8
         root=LIBRARY_DIR
         lib=self.lib=C.CDLL(str(root/'libtp_heads.so'))
         lib.allocate.argtypes=[P,P]
         lib.open_peer.argtypes=[P,P]
         lib.release.argtypes=[P,C.c_bool]
         lib.exchange.argtypes=[P,P,I,I,I,P,P,P,P,P,P,P]
+        lib.collect.argtypes=[P,P,I,I,I,P,P,P,P,P,P]
+        self.collect_blocks=4
         ptr=P()
         # Opaque HIP memory handles are exchanged on the local CPU process group.
         handle=C.create_string_buffer(128)
@@ -69,8 +79,32 @@ class PeerGroup:
     def run(self,q,kv,ids,scale,counts,out=None,sink=None):
         rows=q.shape[0]//2
         sl=slice(rows*self.rank,rows*(self.rank+1))
-        y=fused(self.exchange(q),kv,ids[sl],scale,sink,None if counts is None else counts.view(-1)[sl])
-        return self.exchange(*y,out=out)
+        early=getattr(self, "early", None)
+        if early is not None and early[0].data_ptr()==q.data_ptr() and early[0].stride()==q.stride():
+            query=early[1]
+            if not getattr(self, "checked_early", False):
+                ref=self.exchange(q)
+                if torch.cuda.is_current_stream_capturing():
+                    query=ref
+                elif not query.equal(ref):
+                    raise RuntimeError("HY4 early exchange mismatch")
+                else:
+                    self.checked_early=True
+                    from vllm.logger import init_logger
+                    init_logger(__name__).info_once("HY4 early TP2 exchange verified")
+        else:
+            query=self.exchange(q)
+        if out is None:
+            out=q.new_empty((rows*2,32,512))
+        assert out.is_contiguous() and out.shape==(rows*2,32,512) and rows==39
+        remote=_Mailbox(self.peers[1-self.rank])
+        m,l=fused(query,kv,ids[sl],scale,sink,None if counts is None else counts.view(-1)[sl],
+                  out,remote,self.rank)
+        om,ol=m.new_empty(rows*2,32),l.new_empty(rows*2,32)
+        checked(self.lib.collect(self.peers[self.rank],self.peers[1-self.rank],
+                self.rank,rows,self.collect_blocks,m.data_ptr(),l.data_ptr(),
+                out.data_ptr(),om.data_ptr(),ol.data_ptr(),torch.cuda.current_stream().cuda_stream))
+        return out,om,ol
 
 """Diagnostic fused 64-head D576 attention, one kernel block per group of selected keys."""
 import torch
@@ -117,7 +151,7 @@ def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
         tl.store(V+p*32768+h[:,None]*512+cols[None,:],out,cache_modifier=".cs")
 
 @triton.jit
-def _cache_merge(V, M, L, S, O, OM, OL, PARTS: tl.constexpr, SINK: tl.constexpr, BLOCK: tl.constexpr, HEAD_FIRST: tl.constexpr):
+def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.constexpr, SINK: tl.constexpr, BLOCK: tl.constexpr, HEAD_FIRST: tl.constexpr):
     if HEAD_FIRST:
         row = tl.program_id(1)
         head = tl.program_id(0)
@@ -143,19 +177,20 @@ def _cache_merge(V, M, L, S, O, OM, OL, PARTS: tl.constexpr, SINK: tl.constexpr,
     cols = tl.program_id(2) * BLOCK + tl.arange(0, BLOCK)
     v = tl.load(V + i[:, None] * 512 + cols[None, :]).to(tl.float32)
     y = tl.sum(tl.where(w[:, None] > 0, v * w[:, None], 0.), 0)
-    tl.store(O + j * 512 + cols, tl.where(z > 0, y / z, 0.))
+    base = (row * 32 + head % 32) * 512
+    dest = tl.where(head // 32 == RANK, O + RANK * 39 * 32 * 512, Remote)
+    tl.store(dest + base + cols, tl.where(z > 0, y / z, 0.))
 
 
-def fused(q,kv,ids,scale,sink,counts):
+def fused(q,kv,ids,scale,sink,counts,out,remote,rank):
     rows=q.shape[0]
     parts=32
     v=q.new_empty(rows*parts,64,512)
     m=q.new_empty((rows*parts,64),dtype=torch.float32)
     l=torch.empty_like(m)
-    out=q.new_empty(rows,64,512)
     om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
             kv.shape[0],counts,64,128,True,True,num_warps=4,num_stages=1,
             waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16)
-    _cache_merge[(64,rows,2)](v,m,l,sink,out,om,ol,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
-    return out,om,ol
+    _cache_merge[(64,rows,2)](v,m,l,sink,out,om,ol,remote,rank,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
+    return om,ol

@@ -3,9 +3,9 @@
 #include <hip/hip_bf16.h>
 #include <hipcub/hipcub.hpp>
 struct alignas(16) Vec { __hip_bfloat16 x[8]; };
-constexpr int N=768, B=128, C=36*N/B;
+constexpr int N=768, B=384, C=39*N/B;
 struct Mail {
-    Vec data[2][36*N];
+    Vec data[2][39*N];
     unsigned step[C], ready[C];
 };
 extern "C" int allocate(Mail** ptr,hipIpcMemHandle_t* handle){
@@ -20,21 +20,16 @@ extern "C" int open_peer(Mail** ptr,hipIpcMemHandle_t* h){
 }
 extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHandle(p);}
 
-__global__ void send_shard(const Vec* x,Mail* me,Mail* peer){
+__global__ void __launch_bounds__(384) exchange_shard(const Vec* send,const Vec* local,Mail* me,Mail* peer,Vec* out){
     int block=blockIdx.x,i=block*B+threadIdx.x;
     unsigned step=me->step[block]+1;
-    peer->data[step&1][i]=x[i];
+    peer->data[step&1][i]=send[i];
     __threadfence_system();
     __syncthreads();
     if(!threadIdx.x){
         me->step[block]=step;
         ((volatile Mail*)peer)->ready[block]=step;
     }
-    return;
-}
-__global__ void sum_shard(const Vec* local,Mail* me,Vec* out){
-    int block=blockIdx.x,i=block*B+threadIdx.x;
-    unsigned step=me->step[block];
     Vec x=local[i];
     if(!threadIdx.x){
         unsigned long long start=__builtin_amdgcn_s_memrealtime();
@@ -51,7 +46,6 @@ __global__ void sum_shard(const Vec* local,Mail* me,Vec* out){
     return;
 }
 extern "C" int exchange(Mail* me,Mail* peer,int rank,int m,const Vec* x,Vec* out,hipStream_t stream){
-    send_shard<<<m*N/B,B,0,stream>>>(x+(1-rank)*m*N,me,peer);
-    sum_shard<<<m*N/B,B,0,stream>>>(x+rank*m*N,me,out);
+    exchange_shard<<<m*N/B,B,0,stream>>>(x+(1-rank)*m*N,x+rank*m*N,me,peer,out);
     return hipGetLastError();
 }

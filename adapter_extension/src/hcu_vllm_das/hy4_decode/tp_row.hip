@@ -18,19 +18,19 @@ extern "C" int open_peer(Mail** ptr,hipIpcMemHandle_t* h){
     return hipIpcOpenMemHandle((void**)ptr,*h,hipIpcMemLazyEnablePeerAccess);
 }
 extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHandle(p);}
-__global__ void send_quant(const Vec* x,int rank,Mail* me,Mail* peer,Code* out,float* scales){
+__global__ void __launch_bounds__(384) send_quant(const Vec* x,int rank,Mail* me,Mail* peer,Code* out,float* scales){
     int t=threadIdx.x,r=blockIdx.x,d=rank*gridDim.x+r;
     unsigned step=me->step[r]+1;
     Slot& slot=peer->slot[step&1];
     float peak=0;
-    Vec data[3];
+    Vec data[2];
     #pragma unroll
-    for(int j=0;j<3;j++){
-        data[j]=x[r*N+j*256+t];
+    for(int j=0;j<2;j++){
+        data[j]=x[r*N+j*384+t];
         #pragma unroll
         for(int i=0;i<8;i++)peak=fmaxf(peak,fabsf(float(data[j].x[i])));
     }
-    using Reduce=hipcub::BlockReduce<float,256>;
+    using Reduce=hipcub::BlockReduce<float,384>;
     __shared__ Reduce::TempStorage tmp;
     __shared__ float factor;
     peak=Reduce(tmp).Reduce(peak,hipcub::Max{});
@@ -41,11 +41,11 @@ __global__ void send_quant(const Vec* x,int rank,Mail* me,Mail* peer,Code* out,f
     }
     __syncthreads();
     #pragma unroll
-    for(int j=0;j<3;j++){
+    for(int j=0;j<2;j++){
         Code q;
         #pragma unroll
         for(int i=0;i<8;i++)q.x[i]=(signed char)nearbyintf(float(data[j].x[i])*factor);
-        slot.data[r][j*256+t]=out[d*N+j*256+t]=q;
+        slot.data[r][j*384+t]=out[d*N+j*384+t]=q;
     }
     __threadfence_system();
     __syncthreads();
@@ -53,11 +53,6 @@ __global__ void send_quant(const Vec* x,int rank,Mail* me,Mail* peer,Code* out,f
         me->step[r]=step;
         ((volatile Mail*)peer)->ready[r]=step;
     }
-    return;
-}
-__global__ void receive_quant(Mail* me,int offset,uint4* q,float* scales){
-    int r=blockIdx.x/1,row=offset+r,t=blockIdx.x%1*384+threadIdx.x;
-    unsigned step=me->step[r];
     if(!threadIdx.x){
         unsigned long long start=__builtin_amdgcn_s_memrealtime();
         while(((volatile Mail*)me)->ready[r]<step){
@@ -66,12 +61,13 @@ __global__ void receive_quant(Mail* me,int offset,uint4* q,float* scales){
         }
     }
     __syncthreads();
-    Slot& slot=me->slot[step&1];
-    if(!t)scales[row]=slot.scales[r];
-    q[row*384+t]=reinterpret_cast<const uint4*>(slot.data[r])[t];
+    int row=(1-rank)*gridDim.x+r;
+    const Slot& inbox=me->slot[step&1];
+    if(!t)scales[row]=inbox.scales[r];
+    #pragma unroll
+    for(int j=0;j<2;j++)out[row*N+j*384+t]=inbox.data[r][j*384+t];
 }
 extern "C" int exchange(Mail* me,Mail* peer,int rank,int rows,const Vec* x,Code* q,float* s,hipStream_t stream){
-    send_quant<<<rows,256,0,stream>>>(x,rank,me,peer,q,s);
-    receive_quant<<<rows*1,384,0,stream>>>(me,(1-rank)*rows,reinterpret_cast<uint4*>(q),s);
+    send_quant<<<rows,384,0,stream>>>(x,rank,me,peer,q,s);
     return hipGetLastError();
 }

@@ -12,27 +12,36 @@
 +                group=self.cpu_group, device=self.device, max_size=16 * 1024**2,
 +                register_graph_buffers=False,
 +            )
-@@ -460,0 +467,9 @@
+@@ -460,0 +467,18 @@
 +        tp = self.hy4_tp2
 +        if (tp is not None and not tp.disabled and dim == 0
 +                and input_.device == self.device and input_.is_contiguous()
-+                and ((input_.shape in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144)) and input_.dtype == torch.bfloat16)
-+                     or (input_.shape in ((24, 2048), (27, 2048), (30, 2048), (33, 2048), (36, 2048)) and input_.dtype == torch.int32))):
-+            output = tp.custom_all_gather(input_)
++                and ((input_.shape in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144), (39, 6144)) and input_.dtype == torch.bfloat16)
++                     or (input_.shape in ((24, 2048), (27, 2048), (30, 2048), (33, 2048), (36, 2048), (39, 2048), (42, 2048)) and input_.dtype == torch.int32))):
++            large_index = input_.shape == (42, 2048)
++            check = large_index and not getattr(self, "_gather_42_verified", False)
++            output = None if check and torch.cuda.is_current_stream_capturing() else tp.custom_all_gather(input_)
 +            if output is not None:
++                if check:
++                    expected = torch.empty_like(output)
++                    torch.distributed.all_gather_into_tensor(expected, input_, group=self.device_group)
++                    if not expected.equal(output):
++                        raise RuntimeError("HY4 topk gather mismatch")
++                    self._gather_42_verified = True
++                    logger.info_once("HY4 TP2 index gather verified 42")
 +                logger.info_once(f"HY4 K5 AITER gather active {input_.shape}")
 +                return output
-@@ -503,0 +519,9 @@
+@@ -503,0 +528,9 @@
 +        tp = self.hy4_tp2
 +        if (tp is not None and not tp.disabled and dim == 0
 +                and not envs.VLLM_BATCH_INVARIANT and input_.device == self.device
-+                and input_.shape in ((48, 6144), (54, 6144), (60, 6144), (66, 6144), (72, 6144)) and input_.dtype == torch.bfloat16
++                and input_.shape in ((48, 6144), (54, 6144), (60, 6144), (66, 6144), (72, 6144), (78, 6144)) and input_.dtype == torch.bfloat16
 +                and input_.is_contiguous() and tp.should_custom_rs(input_, dim=0)):
 +            logger.info_once("HY4 K5 AITER scatter active")
 +            output = input_.new_empty((input_.shape[0] // 2, 6144))
 +            tp.custom_reduce_scatter(input_, output)
 +            return output
-@@ -806,0 +831,3 @@
+@@ -806,0 +840,3 @@
 +        if self.hy4_tp2 is not None:
 +            self.hy4_tp2.close()
 +            self.hy4_tp2 = None
@@ -40,14 +49,27 @@
 +++ b/vllm/model_executor/layers/attention/mla_attention.py
 @@ -1038,0 +1039 @@
 +            packed_q = None
-@@ -1104,2 +1105,12 @@
+@@ -1104,2 +1105,25 @@
 -                    mqa_ql_nope = mqa_q_nope.new_empty((B, N, L))
 -                    torch.bmm(mqa_q_nope, W_UK_T, out=mqa_ql_nope.transpose(0, 1))
-+                    cfg = {72: (64, 128, 4), 48: (64, 64, 4), 54: (32, 64, 2), 60: (64, 64, 4), 66: (64, 128, 4)}.get(B)
++                    cfg = {78: (64, 128, 4), 72: (64, 128, 4), 48: (64, 64, 4), 54: (32, 64, 2), 60: (64, 64, 4), 66: (64, 128, 4)}.get(B)
 +                    if (cfg and not fp8_attention and not qrep_decode
 +                            and self.impl.is_sparse and self.impl.dcp_world_size == 1):
 +                        from hcu_vllm_das.hy4_decode.qpack72 import pack
-+                        packed_q = pack(mqa_q_nope, W_UK_T, mqa_q_pe, *cfg)
++                        ready = getattr(self, "_early_q", None)
++                        if ready is not None and ready[0] == mqa_q_nope.data_ptr() and ready[1].shape == (B, N, L + 64):
++                            packed_q = ready[1]
++                            if not getattr(self, "_early_verified", False):
++                                ref = pack(mqa_q_nope, W_UK_T, mqa_q_pe, *cfg)
++                                if torch.cuda.is_current_stream_capturing():
++                                    packed_q = ref
++                                elif ref is None or not ref.equal(packed_q):
++                                    raise RuntimeError("HY4 early query mismatch")
++                                else:
++                                    self._early_verified = True
++                                    logger.info_once("HY4 early query verified")
++                        else:
++                            packed_q = pack(mqa_q_nope, W_UK_T, mqa_q_pe, *cfg)
 +                    if packed_q is None:
 +                        mqa_ql_nope = mqa_q_nope.new_empty((B, N, L))
 +                        from hcu_vllm_das.hy4_decode.hy4_q44 import query
@@ -55,16 +77,16 @@
 +                    else:
 +                        logger.info_once("HY4 K5 qpack72 active")
 +                        mqa_ql_nope = packed_q[..., :512]
-@@ -1114 +1125 @@
+@@ -1114 +1138 @@
 -                mqa_q = (mqa_ql_nope, mqa_q_pe)
 +                mqa_q = packed_q if packed_q is not None else (mqa_ql_nope, mqa_q_pe)
-@@ -1347 +1358 @@
+@@ -1347 +1371 @@
 -            replace_parameter(self, "W_UV", W_UV.transpose(0, 1))
 +            replace_parameter(self, "W_UV", W_UV.transpose(0, 1).contiguous())
-@@ -1349 +1360 @@
+@@ -1349 +1373 @@
 -            replace_parameter(self, "W_UK_T", W_UK.permute(1, 2, 0))
 +            replace_parameter(self, "W_UK_T", W_UK.permute(1, 0, 2).contiguous().transpose(1, 2))
-@@ -1435 +1446,3 @@
+@@ -1435 +1459,3 @@
 -            torch.bmm(x, self.W_UV, out=out.transpose(0, 1))
 +            from hcu_vllm_das.hy4_decode.value72 import try_project
 +            if not try_project(x, self.W_UV, out):
@@ -113,7 +135,7 @@
 +                            and hasattr(hook, "add_shared")
 +                            and shared_experts._split_checked
 +                            and shared_experts._output[0] is not None
-+                            and output.shape == (36, 6144)):
++                            and output.shape == (39, 6144)):
 +                        shared = shared_experts._output[0]
 +                        assert not shared_experts._ep_added
 +                        if torch.cuda.is_current_stream_capturing():
@@ -124,14 +146,14 @@
 +                            hook.add_shared(shared)
 +                            if not torch.equal(output, expected_sum):
 +                                raise RuntimeError("HY4 EP16 shared addition mismatch")
-+                            logger.info_once("HY4 EP16 shared addition verified 36")
++                            logger.info_once("HY4 EP16 shared addition verified 39")
 +                        shared_experts._ep_added = True
 +                    else:
 +                        hook()
 @@ -1487,0 +1514,8 @@
 +            if getattr(shared_experts, "_split_checked", False):
 +                assert shared_experts._split_gate is None
-+                if (shared_experts_input is not None and shared_experts_input.shape in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144))
++                if (shared_experts_input is not None and shared_experts_input.shape in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144), (39, 6144))
 +                        and not torch.cuda.is_current_stream_capturing()):
 +                    expected = shared_experts._layer(shared_experts_input)
 +                    if not torch.equal(shared_experts._output[0], expected):
@@ -184,7 +206,7 @@
 +
 +    def check_hy4_gate(self, x):
 +        layer = self._layer
-+        if (self.enable_dbo or x is None or x.shape not in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144))
++        if (self.enable_dbo or x is None or x.shape not in ((24, 6144), (27, 6144), (30, 6144), (33, 6144), (36, 6144), (39, 6144))
 +                or x.dtype != torch.bfloat16 or type(layer).__name__ != "HYV4FeedForward"
 +                or layer.gate_up_proj.tp_size != 1 or layer.down_proj.tp_size != 1
 +                or layer.down_proj.reduce_results
@@ -367,7 +389,7 @@
 +            self.gate.quant_method = _GateLinearMethod()
 +        if not isinstance(self.gate.quant_method, _GateLinearMethod):
 +            raise RuntimeError("Expected an unquantized HY4 gate")
-+        self.gate._hy4_rows = 36
++        self.gate._hy4_rows = 39
 @@ -153 +163 @@
 -            num_experts=self.n_routed_experts,
 +            num_experts=self.n_routed_experts, is_sequence_parallel=True,
@@ -454,6 +476,17 @@
 +                    if PeerGroup.active and hasattr(PeerGroup, "current"):
 +                        torch.cuda.synchronize()
 +                        torch.distributed.barrier(PeerGroup.current.group)
+@@ -512,0 +518,10 @@
++                        if hasattr(forward_fn, "hy4_wide"):
++                            extra = torch.cuda.CUDAGraph()
++                            get_offloader().sync_prev_onload()
++                            with (
++                                capture_pool(self.pool, self.vllm_config) as pool,
++                                torch.cuda.graph(extra, pool, stream=self._capture_stream(desc)),
++                            ):
++                                forward_fn.hy4_wide()
++                                get_offloader().join_after_forward()
++                            self.wide_graph = extra
 --- a/vllm/v1/worker/gpu_worker.py
 +++ b/vllm/v1/worker/gpu_worker.py
 @@ -983,0 +984,7 @@
@@ -514,3 +547,17 @@
 +                    self._shared_experts._ep_added = False
 +                else:
 +                    hidden_states = shared_output + hidden_states
+--- a/vllm/v1/worker/gpu/dp_utils.py
++++ b/vllm/v1/worker/gpu/dp_utils.py
+@@ -42,0 +43 @@
++    hy4_full_draft: bool = False
+@@ -198,0 +200,7 @@
++    # Use the existing cross-rank vote, before it is overwritten by padding.
++    hy4_full = (
++        dp_size == 8 and synced_uniform_token_count == 6
++        and not skip_drafts and not should_skip_dp_coordination()
++        and bool(torch.all(num_reqs_across_dp == 13))
++        and bool(torch.all(num_tokens_across_dp == 78))
++    )
+@@ -202,0 +211 @@
++        hy4_full_draft=hy4_full,

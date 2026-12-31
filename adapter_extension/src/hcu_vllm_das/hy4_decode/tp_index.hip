@@ -5,8 +5,8 @@
 struct alignas(16) Vec { __hip_bfloat16 x[8]; };
 struct alignas(8) Code { signed char x[8]; };
 constexpr int N=768;
-struct Slot { Vec data[36][N]; };
-struct Mail { Slot slot[2]; unsigned step[36], ready[36]; };
+struct Slot { Vec data[39][N]; };
+struct Mail { Slot slot[2]; unsigned step[39], ready[39]; };
 extern "C" int allocate(Mail** ptr,hipIpcMemHandle_t* handle){
     hipError_t e=hipExtMallocWithFlags((void**)ptr,sizeof(Mail),hipDeviceMallocUncached);
     if(e!=hipSuccess)return e;

@@ -37,7 +37,7 @@ def project(x,w,y,bm,bn,bk,splits,interleave,warps,stages):
 
 def try_project(x, w, out):
     m=x.shape[1]
-    if not (m in (54,60,66,72) and x.shape==(32,m,512)
+    if not (m in (54,60,66,72,78) and x.shape==(32,m,512)
             and w.shape==(32,512,256) and out.shape==(m,32,256)
             and x.stride()==(512,16384,1) and w.is_contiguous() and out.is_contiguous()
             and x.is_cuda and x.dtype==w.dtype==out.dtype==torch.bfloat16):
