@@ -6,7 +6,7 @@ import triton.language as tl
 @triton.jit
 def grouped(Q,K,S,W,C,T,O, sqb,sqn,sqh,sk,sw,st,so,
             MAXLEN:tl.constexpr,PAGE:tl.constexpr,N:tl.constexpr,
-            G:tl.constexpr,BLOCK:tl.constexpr,SPLIT:tl.constexpr,PER_ROW:tl.constexpr):
+            G:tl.constexpr,BLOCK:tl.constexpr,SPLIT:tl.constexpr,PER_ROW:tl.constexpr,FIRST=None):
     row=tl.program_id(0)*G
     b=row//N
     n=row%N
@@ -20,7 +20,8 @@ def grouped(Q,K,S,W,C,T,O, sqb,sqn,sqh,sk,sw,st,so,
     d=tl.arange(0,128)
     q=tl.load(Q+b*sqb+(n+h[:,None]//32)*sqn+h[:,None]%32*sqh+d[None,:])
     w=tl.load(W+(row+h//32)*sw+h%32).to(tl.float32)
-    for i in tl.range(tl.program_id(1)*BLOCK,limit,SPLIT*BLOCK):
+    initial=tl.program_id(1)*BLOCK if FIRST is None else FIRST
+    for i in tl.range(initial,limit,SPLIT*BLOCK):
         col=i+tl.arange(0,BLOCK)
         page=tl.load(T+b*st+i//PAGE).to(tl.int64)
         base=page*sk

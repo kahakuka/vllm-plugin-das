@@ -329,11 +329,11 @@ __global__ void hy4_pick(const float* x,const float* bias,float* weights,Id* ids
             if(priority[j]>best){best=priority[j];ix=j;}
         }
         float peak=best;
-        // XOR the low five lane bits within each half-wave, then cross halves once.
-        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x41f)));
-        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x81f)));
-        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x101f)));
-        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x201f)));
+        // Reduce groups of 2, 4, 8 and 16 with DPP, then merge the four rows.
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(peak),0xb1,15,15,false)));
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(peak),0x4e,15,15,false)));
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(peak),0x141,15,15,false)));
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(peak),0x140,15,15,false)));
         peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x401f)));
         peak=fmaxf(peak,__shfl_xor(peak,32));
         int winner=__ffsll(__ballot(best==peak))-1;
@@ -342,8 +342,8 @@ __global__ void hy4_pick(const float* x,const float* bias,float* weights,Id* ids
         for(int j=0;j<4;j++){
             if(ix==j){value=p[j];if(lane==winner)priority[j]=-INFINITY;}
         }
-        float v=__shfl(value,winner);
-        int expert=winner*4+__shfl(ix,winner);
+        float v=__int_as_float(__builtin_amdgcn_readlane(__float_as_int(value),winner));
+        int expert=winner*4+__builtin_amdgcn_readlane(ix,winner);
         sum+=v;
         if(k==lane){id=expert;own=v;}
     }
