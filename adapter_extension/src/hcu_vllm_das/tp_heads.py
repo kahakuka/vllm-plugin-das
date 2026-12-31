@@ -215,12 +215,17 @@ def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
 
 @triton.jit
 def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.constexpr, SINK: tl.constexpr, BLOCK: tl.constexpr, HEAD_FIRST: tl.constexpr):
-    if HEAD_FIRST:
+    if HEAD_FIRST and BLOCK == 256 and M is None:
+        # Schedule both halves together, alternating remote and local groups of 16 heads.
+        pid = tl.program_id(0)
         row = tl.program_id(1)
-        head = tl.program_id(0)
+        side = (pid // 32 % 2) ^ (1 - RANK)
+        head = side * 32 + (pid // 64) * 16 + pid // 2 % 16
+        split = pid % 2
     else:
-        row = tl.program_id(0)
-        head = tl.program_id(1)
+        row = tl.program_id(1) if HEAD_FIRST else tl.program_id(0)
+        head = tl.program_id(0) if HEAD_FIRST else tl.program_id(1)
+        split = tl.program_id(2)
     i = (row * PARTS + tl.arange(0, PARTS)) * 64 + head
     # Fully masked partitions store -inf + log(0) in L.
     x = tl.load(L + i)
@@ -238,7 +243,7 @@ def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.con
             tl.store(OL + j, tl.where(z > 0, peak + tl.log(z), float('inf')))
     if SINK:
         z += tl.exp(sink - peak)
-    cols = tl.program_id(2) * BLOCK + tl.arange(0, BLOCK)
+    cols = split * BLOCK + tl.arange(0, BLOCK)
     v = tl.load(V + i[:, None] * 512 + cols[None, :]).to(tl.float32)
     y = tl.sum(tl.where(w[:, None] > 0, v * w[:, None], 0.), 0)
     base = (row * 32 + head % 32) * 512
@@ -258,5 +263,5 @@ def fused(q,kv,ids,scale,sink,counts,out,remote,rank,output_only):
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
             kv.shape[0],counts,64,64,True,True,num_warps=4,num_stages=1,
             waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16,misched_regpressure=False)
-    _cache_merge[(64,rows,2)](v,m,l,sink,out,om,ol,remote,rank,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
+    _cache_merge[(128,rows,1) if output_only else (64,rows,2)](v,m,l,sink,out,om,ol,remote,rank,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
     return om,ol

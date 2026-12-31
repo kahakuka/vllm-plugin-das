@@ -329,8 +329,13 @@ __global__ void hy4_pick(const float* x,const float* bias,float* weights,Id* ids
             if(priority[j]>best){best=priority[j];ix=j;}
         }
         float peak=best;
-        #pragma unroll
-        for(int d=32;d;d>>=1) peak=fmaxf(peak,__shfl_xor(peak,d));
+        // XOR the low five lane bits within each half-wave, then cross halves once.
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x41f)));
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x81f)));
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x101f)));
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x201f)));
+        peak=fmaxf(peak,__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(peak),0x401f)));
+        peak=fmaxf(peak,__shfl_xor(peak,32));
         int winner=__ffsll(__ballot(best==peak))-1;
         float value=0;
         #pragma unroll
