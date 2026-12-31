@@ -166,23 +166,19 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
         }
     }
 }
+// One block per route avoids serializing tokens with multiple local experts.
 __global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos,int cap){
-    int src=blockIdx.x%R, i=threadIdx.x;
+    constexpr int BLOCK=128;
+    int src=blockIdx.x%R, i=threadIdx.x, k=blockIdx.x/R%8;
     int rows=pos[R*T+src/8].e[src%8];
     if((unsigned)rows>T) __builtin_trap();
-    for(int row=blockIdx.x/R;row<rows;row+=T/2){
-        int r=src*T+row;
-        int idx=(i%64)<8?pos[r].e[i%64]:-1;
-        unsigned mask=(unsigned)__ballot(idx>=0);
-        while(mask){
-            int k=__ffs(mask)-1;
-            int slot=__shfl(idx,k,64);
-            if((unsigned)slot>=E*cap) __builtin_trap();
-            auto* dst=peers.p[r/T]->received[(r%T)*8+k];
-            #pragma unroll
-            for(int j=0;j<3;j++) dst[256*j+i]=y[slot*V+256*j+i];
-            mask&=mask-1;
-        }
+    for(int row=blockIdx.x/(R*8);row<rows;row+=T/2){
+        int slot=pos[src*T+row].e[k];
+        if(slot<0) continue;
+        if((unsigned)slot>=E*cap) __builtin_trap();
+        auto* dst=peers.p[src]->received[row*8+k];
+        #pragma unroll
+        for(int j=0;j<V/BLOCK;j++) dst[j*BLOCK+i]=y[slot*V+j*BLOCK+i];
     }
 }
 template<bool ADD> __global__ void reduce(Mail* me,const long* ids,const float* w,Vec* out,const Vec* shared){
@@ -221,7 +217,7 @@ extern "C" int received(Peers* peers,int rank,int cap,Code* q,float* scales,int*
     return hipGetLastError();
 }
 extern "C" int gather_ep(Peers* peers,int rank,const Vec* y,const Route* pos,int cap,hipStream_t stream){
-    combine<<<R*T/2,256,0,stream>>>(*peers,rank,y,pos,cap);
+    combine<<<R*T/2*8,128,0,stream>>>(*peers,rank,y,pos,cap);
     notify_all<<<1,64,0,stream>>>(*peers,rank);
     return hipGetLastError();
 }
