@@ -140,21 +140,22 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
     if(blockIdx.x<R && !i) pos[R*T+src/8].e[src%8]=rows;
     for(int row=blockIdx.x/R;row<rows;row+=T/2){
         int r=src*T+row;
+        const auto* payload=reinterpret_cast<const uint4*>(me->payload[r]);
+        uint4 packet[6];
+        #pragma unroll
+        for(int j=0;j<6;j++) packet[j]=payload[64*j+i];
+        float s=me->scale[r];
+        int e=me->route[r].e[i%8]-rank*E;
         int idx=-1;
         if(i<8){
-            int e=me->route[r].e[i]-rank*E;
             if(e>=0 && e<E){
                 int j=atomicAdd(counts+e,1); if((unsigned)j>=cap)__builtin_trap(); idx=e*cap+j;
-                scale[idx]=me->scale[r];
+                scale[idx]=s;
             }
             pos[r].e[i]=idx;
         }
         unsigned mask=(unsigned)__ballot(idx>=0);
         if(!mask) continue;
-        const auto* src=reinterpret_cast<const uint4*>(me->payload[r]);
-        uint4 packet[6];
-        #pragma unroll
-        for(int j=0;j<6;j++) packet[j]=src[64*j+i];
         while(mask){
             int k=__ffs(mask)-1;
             int slot=__shfl(idx,k,64);

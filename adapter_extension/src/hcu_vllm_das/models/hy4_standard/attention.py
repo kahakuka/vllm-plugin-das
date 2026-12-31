@@ -554,26 +554,54 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         )
         if BreakableCUDAGraphCapture.current() is None:
             pre = None
-            if self.indexer is not None and self.is_sparse and not self.skip_topk:
-                if rows in (54, 60, 66, 72, 78, 84, 90) and self.mla_attn.impl.dcp_world_size == 1:
-                    from vllm.distributed import get_tp_group
-                    peer = getattr(get_tp_group(), "_hy4_heads", None)
-                    if peer is not None:
-                        from ...hy4_decode.qpack72 import pack
-                        current = torch.cuda.current_stream(q.device)
-                        side = _gate_stream(q.device)
+            indexed = self.indexer is not None and self.is_sparse and not self.skip_topk
+            if (self.is_sparse and (indexed or self.skip_topk) and rows in (54, 60, 66, 72, 78, 84, 90)
+                    and self.mla_attn.impl.dcp_world_size == 1):
+                from vllm.distributed import get_tp_group
+                from ...tp_heads import local_indices
+                from ...hy4_decode.qpack72 import pack
+                tp = get_tp_group()
+                peer = getattr(tp, "_hy4_heads", None)
+                if peer is not None:
+                    layer = self.mla_attn
+                    verified = getattr(layer, "_compact_verified", ())
+                    compact = (rows in (72, 78, 84, 90) and llama_4_scaling is None
+                               and q.shape == (rows, 32, 256) and q.dtype == torch.bfloat16
+                               and q.stride() in ((8192, 256, 1), (12288, 256, 1)))
+                    direct = (compact and rows in verified and getattr(layer, "_early_verified", False)
+                              and getattr(peer, "checked_early", False) and local_indices(rows))
+                    check = compact and rows not in verified and not torch.cuda.is_current_stream_capturing()
+                    if check and not hasattr(layer, "_compact_weights"):
+                        layer._compact_weights = tp.all_gather(layer.W_UK_T.transpose(1, 2), dim=0)
+                    current = torch.cuda.current_stream(q.device)
+                    side = _gate_stream(q.device) if indexed else current
+                    if indexed:
                         side.wait_stream(current)
-                        with torch.cuda.stream(side):
-                            pre = pack(q[:, :, :192].transpose(0, 1), self.mla_attn.W_UK_T, q[:, :, 192:], 64, 128, 4)
+                    with torch.cuda.stream(side):
+                        if direct:
+                            from vllm.logger import init_logger
+                            init_logger("vllm.hy4.tp").info_once(f"HY4 compact TP2 graph {rows} indexed={indexed}")
+                            joined_q = peer.compact_query(q, layer._compact_weights)
+                            pre = joined_q.view(rows, 32, 576)
+                        elif indexed or check:
+                            pre = pack(q[:, :, :192].transpose(0, 1), layer.W_UK_T, q[:, :, 192:], 64, 128, 4)
                             if pre is not None:
                                 joined_q = peer.exchange(pre)
+                                if check:
+                                    if not joined_q.equal(peer.compact_query(q, layer._compact_weights)):
+                                        raise RuntimeError("HY4 compact TP2 query mismatch")
+                                    layer._compact_verified = (*verified, rows)
+                                    from vllm.logger import init_logger
+                                    init_logger("vllm.hy4.tp").info_once(f"HY4 compact TP2 query verified {rows} indexed={indexed}")
+            if indexed:
                 self.indexer(hidden_states, (q_c, index_quant) if index_quant is not None else q_c, positions, self.indexer_rope_emb)
             if self.is_sparse:
                 self.mla_attn.impl.record_logical_topk_ready()
-            if pre is not None:
+            if indexed and pre is not None:
                 current.wait_stream(side)
                 pre.record_stream(current)
                 joined_q.record_stream(current)
+            if pre is not None:
                 self.mla_attn._early_q = (q.data_ptr(), pre)
                 peer.early = (pre, joined_q)
             try:

@@ -3,7 +3,7 @@
 #include <hip/hip_bf16.h>
 #include <hipcub/hipcub.hpp>
 struct alignas(16) Vec { __hip_bfloat16 x[8]; };
-constexpr int N=768, B=384, C=45*N/B;
+constexpr int N=768, B=768, C=45*N/B;
 struct Mail {
     Vec data[2][45*N];
     unsigned step[C], ready[C];
@@ -20,7 +20,7 @@ extern "C" int open_peer(Mail** ptr,hipIpcMemHandle_t* h){
 }
 extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHandle(p);}
 
-__global__ void __launch_bounds__(384) exchange_shard(const Vec* send,const Vec* local,Mail* me,Mail* peer,Vec* out){
+__global__ void __launch_bounds__(768) exchange_shard(const Vec* send,const Vec* local,Mail* me,Mail* peer,Vec* out){
     int block=blockIdx.x,i=block*B+threadIdx.x;
     unsigned step=me->step[block]+1;
     peer->data[step&1][i]=send[i];

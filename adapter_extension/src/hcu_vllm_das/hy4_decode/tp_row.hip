@@ -18,19 +18,15 @@ extern "C" int open_peer(Mail** ptr,hipIpcMemHandle_t* h){
     return hipIpcOpenMemHandle((void**)ptr,*h,hipIpcMemLazyEnablePeerAccess);
 }
 extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHandle(p);}
-__global__ void __launch_bounds__(384) send_quant(const Vec* x,int rank,Mail* me,Mail* peer,Code* out,float* scales){
+__global__ void __launch_bounds__(768) send_quant(const Vec* x,int rank,Mail* me,Mail* peer,Code* out,float* scales){
     int t=threadIdx.x,r=blockIdx.x,d=rank*gridDim.x+r;
     unsigned step=me->step[r]+1;
     Slot& slot=peer->slot[step&1];
     float peak=0;
-    Vec data[2];
+    Vec data=x[r*N+t];
     #pragma unroll
-    for(int j=0;j<2;j++){
-        data[j]=x[r*N+j*384+t];
-        #pragma unroll
-        for(int i=0;i<8;i++)peak=fmaxf(peak,fabsf(float(data[j].x[i])));
-    }
-    using Reduce=hipcub::BlockReduce<float,384>;
+    for(int i=0;i<8;i++)peak=fmaxf(peak,fabsf(float(data.x[i])));
+    using Reduce=hipcub::BlockReduce<float,768>;
     __shared__ Reduce::TempStorage tmp;
     __shared__ float factor;
     peak=Reduce(tmp).Reduce(peak,hipcub::Max{});
@@ -40,13 +36,10 @@ __global__ void __launch_bounds__(384) send_quant(const Vec* x,int rank,Mail* me
         slot.scales[r]=scales[d]=peak/127.f;
     }
     __syncthreads();
+    Code q;
     #pragma unroll
-    for(int j=0;j<2;j++){
-        Code q;
-        #pragma unroll
-        for(int i=0;i<8;i++)q.x[i]=(signed char)nearbyintf(float(data[j].x[i])*factor);
-        slot.data[r][j*384+t]=out[d*N+j*384+t]=q;
-    }
+    for(int i=0;i<8;i++)q.x[i]=(signed char)nearbyintf(float(data.x[i])*factor);
+    slot.data[r][t]=out[d*N+t]=q;
     __threadfence_system();
     __syncthreads();
     if(!t){
@@ -64,10 +57,9 @@ __global__ void __launch_bounds__(384) send_quant(const Vec* x,int rank,Mail* me
     int row=(1-rank)*gridDim.x+r;
     const Slot& inbox=me->slot[step&1];
     if(!t)scales[row]=inbox.scales[r];
-    #pragma unroll
-    for(int j=0;j<2;j++)out[row*N+j*384+t]=inbox.data[r][j*384+t];
+    out[row*N+t]=inbox.data[r][t];
 }
 extern "C" int exchange(Mail* me,Mail* peer,int rank,int rows,const Vec* x,Code* q,float* s,hipStream_t stream){
-    send_quant<<<rows,384,0,stream>>>(x,rank,me,peer,q,s);
+    send_quant<<<rows,768,0,stream>>>(x,rank,me,peer,q,s);
     return hipGetLastError();
 }

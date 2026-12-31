@@ -5,7 +5,7 @@ import triton.language as tl
 
 
 @triton.jit
-def _pack(A, W, PE, Y, M: tl.constexpr, STRIDE: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr):
+def _pack(A, W, PE, Y, M: tl.constexpr, STRIDE: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr, HEADS: tl.constexpr = 32):
     h = tl.program_id(2)
     block = tl.program_id(0)
     col = block * BN + tl.arange(0, BN)
@@ -17,7 +17,7 @@ def _pack(A, W, PE, Y, M: tl.constexpr, STRIDE: tl.constexpr, BM: tl.constexpr, 
                     mask=row[:, None] < M, other=0.)
         w = tl.load(W + h * 98304 + i + k[:, None] + col[None, :] * 192)
         acc = tl.dot(x, w, acc)
-    offset = (h + row[:, None] * 32) * 576
+    offset = (h + row[:, None] * HEADS) * 576
     tl.store(Y + offset + col[None, :], acc, mask=row[:, None] < M)
     if block == 0:
         pe = tl.load(PE + h * 256 + row[:, None] * STRIDE + k[None, :],
