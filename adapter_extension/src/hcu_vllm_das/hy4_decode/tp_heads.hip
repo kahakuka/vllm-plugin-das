@@ -1,7 +1,7 @@
 #include <hip/hip_runtime.h>
 using Vec=uint4;
-struct Slot { Vec data[39][2304]; };
-struct Mail { Vec merged[39][2048]; Slot slot[2]; unsigned step[39*8], ready[39*8]; };
+struct Slot { Vec data[45][2304]; };
+struct Mail { Vec merged[45][2048]; Slot slot[2]; unsigned step[45*8], ready[45*8]; };
 extern "C" int allocate(Mail** ptr,hipIpcMemHandle_t* handle){
     hipError_t e=hipExtMallocWithFlags((void**)ptr,sizeof(Mail),hipDeviceMallocUncached);
     if(e!=hipSuccess)return e;

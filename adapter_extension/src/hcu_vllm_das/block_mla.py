@@ -122,12 +122,12 @@ def fused(q,kv,ids,scale,sink,n,d,warps,reuse,out,counts=None):
     om,ol=m.new_empty(rows,32),l.new_empty(rows,32)
     if rows == 78 and d == 128 and n == 64:
         _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
-            kv.shape[0],counts,n,d,reuse,rows in (48,54,60,66,72,78) and d==128,num_warps=warps,num_stages=1,
-            waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16 if d==128 and rows in (48,54,60,66,72,78) else 0)
+            kv.shape[0],counts,n,d,reuse,rows in (48,54,60,66,72,78,84,90) and d==128,num_warps=warps,num_stages=1,
+            waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16 if d==128 and rows in (48,54,60,66,72,78,84,90) else 0)
         _cache_merge[(32,rows,2)](v,m,l,sink,out,om,ol,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
     else:
         _partial[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
-            kv.shape[0],counts,n,d,reuse,rows in (48,54,60,66,72,78) and d==128,num_warps=warps,num_stages=1,
-            matrix_instr_nonkdim=16 if d==128 and rows in (48,54,60,66,72,78) else 0)
+            kv.shape[0],counts,n,d,reuse,rows in (48,54,60,66,72,78,84,90) and d==128,num_warps=warps,num_stages=1,
+            matrix_instr_nonkdim=16 if d==128 and rows in (48,54,60,66,72,78,84,90) else 0)
         _merge2[(32,rows,2)](v,m,l,sink,out,om,ol,parts,sink is not None,256,True,num_warps=1)
     return out,om,ol

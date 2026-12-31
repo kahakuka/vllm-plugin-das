@@ -15,7 +15,7 @@ class PeerGroup:
     active = False
     def __init__(self,group):
         assert dist.get_world_size(group)==EP_SIZE
-        self.route=torch.empty((EP_SIZE*78+2,8),device="cuda",dtype=torch.int32)
+        self.route=torch.empty((EP_SIZE*90+2,8),device="cuda",dtype=torch.int32)
         self.group=group
         self.rank=dist.get_rank(group)
         root=LIBRARY_DIR
@@ -72,7 +72,7 @@ class PeerGroup:
         assert slots.dtype==torch.long and slots.shape==(257,) and slots.device==x.device and slots.is_contiguous()
         m=x.shape[0]
         assert x.shape==(m,6144) and x.dtype==torch.bfloat16 and x.is_cuda and x.is_contiguous()
-        assert 1<=m<=min(cap,78) and ids.shape==(m,8) and ids.dtype==torch.long
+        assert 1<=m<=min(cap,90) and ids.shape==(m,8) and ids.dtype==torch.long
         assert ids.is_contiguous() and ids.device==x.device
         data=x.new_empty((LOCAL_EXPERTS,EP_SIZE*cap,6144),dtype=torch.int8)
         scale=x.new_empty((LOCAL_EXPERTS,EP_SIZE*cap,1),dtype=torch.float32)
@@ -80,7 +80,7 @@ class PeerGroup:
         pos=self.route
         self.route_cap=cap
         stream=torch.cuda.current_stream().cuda_stream
-        share=m in (27,30,33,36,39)
+        share=m in (27,30,33,36,39,42,45)
         if share:
             q=x.new_empty(x.shape,dtype=torch.int8)
             scales=x.new_empty((m,1),dtype=torch.float32)

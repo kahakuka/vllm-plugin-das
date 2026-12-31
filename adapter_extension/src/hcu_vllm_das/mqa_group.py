@@ -52,7 +52,7 @@ def paged(q,kv,w,c,t,length,**kw):
         return rocm_fp8_paged_mqa_logits_triton(q,kv,w,c,t,length)
     init_logger('vllm.hy4.mqa').info_once('HY4 grouped index MQA active')
     out,=current_workspace_manager().get_simultaneous(((b*n,length),torch.float32))
-    if b in (3, 4, 5, 6, 7):
+    if b in (3, 4, 5, 6, 7, 8):
         from .mqa_edges import exact6
         init_logger('vllm.hy4.mqa').info_once(f'HY4 K5 exact6 active b={b}')
         return exact6(q,kv,w,c.contiguous(),t,out)

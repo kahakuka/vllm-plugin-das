@@ -63,7 +63,7 @@ class PeerGroup:
     def exchange(self,x,m=None,l=None,out=None):
         q=m is None
         rows=x.shape[0]//2 if q else x.shape[0]
-        assert x.is_contiguous() and x.dtype==torch.bfloat16 and 0<rows<=39
+        assert x.is_contiguous() and x.dtype==torch.bfloat16 and 0<rows<=45
         assert x.shape==((2*rows,32,576) if q else (rows,64,512))
         if out is None:
             out=x.new_empty((rows,64,576) if q else (2*rows,32,512))
@@ -96,7 +96,7 @@ class PeerGroup:
             query=self.exchange(q)
         if out is None:
             out=q.new_empty((rows*2,32,512))
-        assert out.is_contiguous() and out.shape==(rows*2,32,512) and rows in (27,30,33,36,39)
+        assert out.is_contiguous() and out.shape==(rows*2,32,512) and rows in (27,30,33,36,39,42,45)
         remote=_Mailbox(self.peers[1-self.rank])
         m,l=fused(query,kv,ids[sl],scale,sink,None if counts is None else counts.view(-1)[sl],
                   out,remote,self.rank)
@@ -190,7 +190,7 @@ def fused(q,kv,ids,scale,sink,counts,out,remote,rank):
     l=torch.empty_like(m)
     om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
-            kv.shape[0],counts,64,128,True,True,num_warps=4,num_stages=1,
+            kv.shape[0],counts,64,64,True,True,num_warps=4,num_stages=1,
             waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16)
     _cache_merge[(64,rows,2)](v,m,l,sink,out,om,ol,remote,rank,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
     return om,ol

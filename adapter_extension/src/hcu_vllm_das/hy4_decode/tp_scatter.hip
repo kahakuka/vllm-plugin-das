@@ -3,9 +3,9 @@
 #include <hip/hip_bf16.h>
 #include <hipcub/hipcub.hpp>
 struct alignas(16) Vec { __hip_bfloat16 x[8]; };
-constexpr int N=768, B=384, C=39*N/B;
+constexpr int N=768, B=384, C=45*N/B;
 struct Mail {
-    Vec data[2][39*N];
+    Vec data[2][45*N];
     unsigned step[C], ready[C];
 };
 extern "C" int allocate(Mail** ptr,hipIpcMemHandle_t* handle){

@@ -34,7 +34,7 @@ def pack(a, w, pe, bm, bn, warps):
             and pe.stride() == (a.stride(1), 256, 1)):
         return None
     y = a.new_empty((m, 32, 576))
-    if m in (66, 72, 78):
+    if m in (66, 72, 78, 84, 90):
         bm,bn,warps,stages,opts = 128,128,4,2,{'schedule_hint': 'memory-bound-attention'}
     else:
         stages,opts=1,{}

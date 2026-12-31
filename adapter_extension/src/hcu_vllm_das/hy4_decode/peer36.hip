@@ -7,7 +7,7 @@ using B=__hip_bfloat16;
 struct alignas(16) Vec { B x[8]; };
 struct alignas(8) Code { signed char x[8]; };
 struct alignas(16) Route { int e[8]; };
-constexpr int R=HY4_EP_SIZE, E=256/R, DP=R/2, T=78, V=768;
+constexpr int R=HY4_EP_SIZE, E=256/R, DP=R/2, T=90, V=768;
 struct Mail {
     unsigned int signals[R], step;
     int active[R];

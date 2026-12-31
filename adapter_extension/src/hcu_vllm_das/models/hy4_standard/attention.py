@@ -169,7 +169,7 @@ class HYV4SnapshotIndexer(_STOCK_INDEXER):
             return super().prepare_inputs(hidden_states, qr, positions, rotary_emb)
         x, quant = qr if isinstance(qr, tuple) else (qr, None)
         rows = x.size(0)
-        group = {78: 2, 72: 2, 60: 4, 54: 4, 66: 8, 48: 8}.get(rows)
+        group = {90: 2, 84: 2, 78: 2, 72: 2, 60: 4, 54: 4, 66: 8, 48: 8}.get(rows)
         rotary = getattr(rotary_emb, "rotary", None)
         original = super().prepare_inputs
         if not (group and quant is not None and x.dtype == torch.bfloat16 and x.is_cuda
@@ -367,9 +367,9 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             self.indexer.topk_snapshot = value
 
     def quantize_tp_shard(self, x, rows):
-        if ((not self.skip_topk and rows not in (54, 60, 66, 72, 78)) or not hasattr(self, "_joined_qkv")
+        if ((not self.skip_topk and rows not in (54, 60, 66, 72, 78, 84, 90)) or not hasattr(self, "_joined_qkv")
                 or not self.gated_mla or self.use_hpc_gated_mla
-                or rows not in (48,54,60,66,72,78) or x.shape != (rows//2,6144)
+                or rows not in (48,54,60,66,72,78,84,90) or x.shape != (rows//2,6144)
                 or x.dtype != torch.bfloat16 or not x.is_contiguous()):
             return None
         from vllm.distributed import get_tp_group
@@ -467,7 +467,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                 kInt8DynamicTokenSym,
             )
             rows = qkv_lora.shape[0]
-            if (rows in (48, 54, 60, 66, 72, 78) and qkv_lora.shape == (rows, 2624)
+            if (rows in (48, 54, 60, 66, 72, 78, 84, 90) and qkv_lora.shape == (rows, 2624)
                     and qkv_lora.stride() == (10816, 1) and qkv_lora.dtype == torch.bfloat16
                     and self.q_lora_rank == 2048 and self.kv_lora_rank == 512
                     and self.q_a_layernorm.variance_epsilon == self.kv_a_layernorm.variance_epsilon == 1.e-5
@@ -492,7 +492,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             else:
                 q_c = self.q_a_layernorm(q_c)
                 q_in = q_c
-            if (rows in (54, 60, 66, 72, 78) and index_quant is not None and self.indexer is not None
+            if (rows in (54, 60, 66, 72, 78, 84, 90) and index_quant is not None and self.indexer is not None
                     and self.is_sparse and not self.skip_topk and llama_4_scaling is None
                     and BreakableCUDAGraphCapture.current() is None):
                 from ...twin_qb import joined
@@ -515,7 +515,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         rotary = getattr(self.rotary_emb, "rotary", None)
         rows = q.size(0)
         neox = getattr(rotary, "is_neox_style", None)
-        group = {(78, False): 2, (78, True): 4, (72, False): 2, (72, True): 4, (48, False): 2, (54, False): 4, (60, False): 2, (66, False): 4, (48, True): 8, (54, True): 8, (60, True): 4, (66, True): 2}.get((rows, neox))
+        group = {(90, False): 2, (90, True): 2, (84, False): 2, (84, True): 4, (78, False): 2, (78, True): 4, (72, False): 2, (72, True): 4, (48, False): 2, (54, False): 4, (60, False): 2, (66, False): 4, (48, True): 8, (54, True): 8, (60, True): 4, (66, True): 2}.get((rows, neox))
         if (group and positions.shape == (3, rows) and positions.is_cuda
                 and rotary.head_size == rotary.rotary_dim == 64
                 and getattr(rotary, "mrope_interleaved", False)
@@ -555,7 +555,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         if BreakableCUDAGraphCapture.current() is None:
             pre = None
             if self.indexer is not None and self.is_sparse and not self.skip_topk:
-                if rows in (54, 60, 66, 72, 78) and self.mla_attn.impl.dcp_world_size == 1:
+                if rows in (54, 60, 66, 72, 78, 84, 90) and self.mla_attn.impl.dcp_world_size == 1:
                     from vllm.distributed import get_tp_group
                     peer = getattr(get_tp_group(), "_hy4_heads", None)
                     if peer is not None:
@@ -620,7 +620,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                         kInt8DynamicTokenSym,
                     )
                     if (attn_out.shape == gate_score.shape == (attn_out.shape[0], 8192)
-                            and attn_out.shape[0] in (48, 54, 60, 66, 72, 78)
+                            and attn_out.shape[0] in (48, 54, 60, 66, 72, 78, 84, 90)
                             and attn_out.dtype == gate_score.dtype == torch.bfloat16
                             and attn_out.is_contiguous() and gate_score.stride(1) == 1
                             and self.o_proj.input_is_parallel

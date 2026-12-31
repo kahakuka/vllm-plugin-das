@@ -50,9 +50,9 @@ _base_tuned_chain = bind_constructor(kernels.triton_ihc_post_pre_rms_norm, dict(
 
 def tuned_chain(x, *args, **kwargs):
     rows=x.shape[0]
-    if (ACTIVE and x.shape==(rows,6144) and rows in (24,27,30,33,36,39)
+    if (ACTIVE and x.shape==(rows,6144) and rows in (24,27,30,33,36,39,42,45)
             and x.dtype==torch.bfloat16 and not kwargs and args[0].shape==(rows,4,6144)):
-        if rows == 39:
+        if rows in (39, 42, 45):
             from .ihc4 import triton_ihc_post_pre_rms_norm as scheduled
             logger.info_once("HY4 scheduled iHC active 39")
             return scheduled(x, *args, token_first=False, warps=4, stride=12,

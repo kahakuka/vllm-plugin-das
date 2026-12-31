@@ -133,16 +133,16 @@ def native_activation_ops(ops):
             value, limit=limit, mask_m=mask_m, expect_m=min(expect_m, 128))
 
     def masked(a, b, out, counts, hint):
-        if hint == 32 and out.shape[:2] == (LOCAL_EXPERTS, EP_SIZE * 78):
+        if hint == 32 and out.shape[:2] in ((LOCAL_EXPERTS, EP_SIZE * 78), (LOCAL_EXPERTS, EP_SIZE * 90)):
             shape = (out.shape[2], a[0].shape[2])
             if shape in ((4096, 6144), (6144, 2048)):
                 config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6}
                 logger.info_once(f'HY4 K5 HIPC78 active {shape} {config}')
                 return ops.gemm_masked(a, b, out, counts, hint, config=config)
-        if hint == 16 and out.shape[:2] in ((16, 768), (16, 864), (16, 960), (16, 1056), (LOCAL_EXPERTS, EP_SIZE * 78)):
+        if hint == 16 and out.shape[:2] in ((16, 768), (16, 864), (16, 960), (16, 1056), (LOCAL_EXPERTS, EP_SIZE * 78), (LOCAL_EXPERTS, EP_SIZE * 90)):
             shape = (out.shape[2], a[0].shape[2])
             if shape in ((4096, 6144), (6144, 2048)):
-                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if out.shape[1] in (624, 960) or shape == (6144, 2048) else 8}
+                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if out.shape[1] in (624, 720, 960) or shape == (6144, 2048) else 8}
                 logger.info_once(f'HY4 K5 HIPC16 active {out.shape[:2]} {shape} {config}')
                 return ops.gemm_masked(a, b, out, counts, hint, config=config)
         # The measured schedules cover the 44-token TP2 decode graph.
@@ -178,7 +178,7 @@ def make_ll_experts(moe, quant, weights, ops, prepare):
         return HcuCTMaskedExperts(moe, quant, weights, ops, capacity, dispatchers)
     cfg = get_current_vllm_config()
     if _standard_target_supported(cfg, moe, quant, prepare):
-        if ACTIVE and capacity == 78:
+        if ACTIVE and capacity in (78, 90):
             from .peer6 import PeerGroup
             buf = prepare.buffer
             if not hasattr(buf, 'hy4_peer'):

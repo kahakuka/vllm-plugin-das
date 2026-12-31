@@ -471,7 +471,7 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
 
             from ...hy4_decode import ACTIVE, DP_SIZE
             wide = (
-                ACTIVE and 9 <= batch <= 13 and self.dp_size == DP_SIZE
+                ACTIVE and 9 <= batch <= 15 and self.dp_size == DP_SIZE
                 and desc.cg_mode == CUDAGraphMode.FULL
                 and not self.enable_adaptive_verification and self.draft_logits is None
             )
@@ -842,7 +842,7 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
             if (wide_graph is not None and not dummy_run
                     and getattr(dp_sync_state, "hy4_full_draft", False)):
                 from vllm.model_executor.offloader.base import get_offloader
-                assert 9 <= batch == padded_batch <= 13 and num_speculative_tokens == 5
+                assert 9 <= batch == padded_batch <= 15 and num_speculative_tokens == 5
                 get_offloader().sync_prev_onload()
                 wide_graph.replay()
                 if not getattr(self, "_wide_logged", False):

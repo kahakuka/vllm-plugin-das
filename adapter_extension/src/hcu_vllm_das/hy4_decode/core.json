@@ -5,11 +5,11 @@
   ],
   "vllm/distributed/device_communicators/cuda_communicator.py": [
     "c4661aa7e3a393e9ea707f6bae016ed5483536cce9ed1a2b38b884c5f865ecc8",
-    "2eaf115bace8082c051c93f696223f4b531dbd1cb3122074a5623a7a53c7b120"
+    "f4284909a784e663be77feec7666d1514cf03b71adfb4953b9a7e17601f2dd62"
   ],
   "vllm/model_executor/layers/attention/mla_attention.py": [
     "af3300b09fda788591861cff8f59ef2d41b02f17164763647d75f33330406f0d",
-    "082bcac1fd9a486744437d322f0398c4cad999e6432d8472f29fa940c2ad53ff"
+    "cab447f4fcc78e59739de5d661f29d6ea77a9395f287279f57d16e47cb045500"
   ],
   "vllm/model_executor/layers/fused_moe/layer.py": [
     "c31a03a2fca34ab6d507219a4aebbb02529dd43cdf02b7325af7bc826719499d",
@@ -17,7 +17,7 @@
   ],
   "vllm/model_executor/layers/fused_moe/modular_kernel.py": [
     "86d79f4b86bc6fdd5192bdf0fce83506d40955f8e23e88f9c4322c257b5a5de2",
-    "33095ec598744bbcc1521889d34a8c8edc26855d214f04d5bf004331b653daf4"
+    "52c231d087b47699d9e336b8e8f1a4aaa4b871e11ea791a69d71a17968193346"
   ],
   "vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py": [
     "f9a1563f3726f1c048fc8d36b7fe3051be959d78583113574e600d47ebfaf970",
@@ -29,7 +29,7 @@
   ],
   "vllm/model_executor/layers/fused_moe/runner/shared_experts.py": [
     "f217b9bbd99db5f69c8fb460b5656435ceee564830b070dab7f959859fd66bce",
-    "3fabd4b4c228f169a818b2738647d34803a20b3dd09b197cf28c5f48708cb96c"
+    "99d604e3f477e8b9f005287d1b0b3083dceb73e0f0e9b6f01688e5cddb437fd2"
   ],
   "vllm/model_executor/layers/logits_processor.py": [
     "35cf8235cb529ba2d37358fe9b9e5a29f40b5c3cbcc9e6750c8480c51bd7da83",
@@ -81,6 +81,6 @@
   ],
   "vllm/v1/worker/gpu/dp_utils.py": [
     "54d65c94d265037a939b3f97ee868e56e9cfaa3390d062f2a8ab53703366c91e",
-    "c973dcb75d39d11039baa88343d846f8a7a12981528599f026b88616aad96def"
+    "e14e11c7e9fb03a5484bc8b571eaf8dfad2bb683d9c21c48da955d07fcc58338"
   ]
 }

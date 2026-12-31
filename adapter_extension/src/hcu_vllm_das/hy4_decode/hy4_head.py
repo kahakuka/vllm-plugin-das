@@ -34,12 +34,12 @@ _seen = set()
 
 def apply(a, w):
     m = a.shape[0]
-    use = (m in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 36, 42, 48, 54, 60, 66, 72, 78, 84) and a.shape[1] == 6144 and w.shape == (60416, 6144)
+    use = (m in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 36, 42, 48, 54, 60, 66, 72, 78, 84, 90) and a.shape[1] == 6144 and w.shape == (60416, 6144)
            and a.dtype == w.dtype == torch.bfloat16 and a.is_cuda
            and a.is_contiguous() and w.is_contiguous())
     if not use:
         return torch.mm(a, w.t(), out_dtype=torch.float32)
-    if m in (66, 78):
+    if m in (66, 78, 84, 90):
         y = project(a,w,*[128, 128, 128, 4, 1],**{'misched_regpressure': False})
     elif m == 72:
         y = project(a, w, 128, 128, 128, 4, 1)
