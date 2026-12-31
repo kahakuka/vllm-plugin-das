@@ -1,7 +1,7 @@
 #include <hip/hip_runtime.h>
 using Vec=uint4;
 struct Slot { Vec data[45][2304]; };
-struct Mail { Vec merged[45][2048]; Slot slot[2]; unsigned step[45*8], ready[45*8]; };
+struct Mail { Vec merged[90][2048]; Slot slot[2]; unsigned step[45*8], ready[45*8], issued, seen; };
 extern "C" int allocate(Mail** ptr,hipIpcMemHandle_t* handle){
     hipError_t e=hipExtMallocWithFlags((void**)ptr,sizeof(Mail),hipDeviceMallocUncached);
     if(e!=hipSuccess)return e;
@@ -77,6 +77,25 @@ extern "C" int exchange(Mail* me, Mail* peer,int rank, int rows, int blocks,
 #define RUN(Q,B) {post<Q,B><<<rows*B,256,0,s>>>(me,peer,rank,rows,x,m,l,y,om,ol);if constexpr(!(Q && B==4))readback<Q,B><<<rows*B,256,0,s>>>(me,rank,rows,y,om,ol);}
 #define CASE(B) if(blocks==B){if(m) RUN(false,B) else RUN(true,B)}
     CASE(2) else CASE(4) else CASE(8) else return -1;
+    return hipGetLastError();
+}
+
+// Each rank writes its own half of both buffers in the preceding merge.
+// The next ordered query exchange protects these rows until projection ends.
+__global__ void merged_ready(Mail* me, Mail* peer) {
+    if(threadIdx.x==0){
+        unsigned step=++me->issued;
+        __threadfence_system();
+        ((volatile Mail*)peer)->seen=step;
+        unsigned long long start=__builtin_amdgcn_s_memrealtime();
+        while(((volatile Mail*)me)->seen<step){
+            unsigned long long now=__builtin_amdgcn_s_memrealtime();
+            if(now>=start && now-start>200000000ull)__builtin_trap();
+        }
+    }
+}
+extern "C" int wait_merged(Mail* me,Mail* peer,hipStream_t stream){
+    merged_ready<<<1,64,0,stream>>>(me,peer);
     return hipGetLastError();
 }
 

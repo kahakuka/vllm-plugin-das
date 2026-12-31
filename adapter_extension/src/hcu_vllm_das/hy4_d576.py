@@ -105,10 +105,10 @@ def sparse_entry(fallback):
                         if not all(x.equal(y) for x, y in zip(test, reference)):
                             raise RuntimeError("HY4 TP2 heads verification failed")
                         if output_only:
-                            only = peer.run(q, kv, indices, sm_scale, counts, sink=full, output_only=True)
+                            only = peer.run(q, kv, indices, sm_scale, counts, sink=full, output_only=True, verify_direct=True)
                             if not only[0].equal(reference[0]):
                                 raise RuntimeError("HY4 output-only attention mismatch")
-                            init_logger(f'vllm.{__name__}').info_once("HY4 output-only attention verified")
+                            init_logger(f'vllm.{__name__}').info_once("HY4 output-only attention verified with direct TP2 merge")
                         peer.sinks[key] = full
                         init_logger(f'vllm.{__name__}').info_once(f"HY4 TP2 heads {q.shape[0]} verified tp_heads 8")
                     if key in peer.sinks:

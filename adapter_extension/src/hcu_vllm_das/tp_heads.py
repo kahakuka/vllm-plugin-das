@@ -60,6 +60,7 @@ class PeerGroup:
         lib.release.argtypes=[P,C.c_bool]
         lib.exchange.argtypes=[P,P,I,I,I,P,P,P,P,P,P,P]
         lib.collect.argtypes=[P,P,I,I,I,P,P,P,P,P,P]
+        lib.wait_merged.argtypes=[P,P,P]
         self.collect_blocks=4
         ptr=P()
         # Opaque HIP memory handles are exchanged on the local CPU process group.
@@ -77,8 +78,15 @@ class PeerGroup:
                 checked(lib.open_peer(C.byref(other),C.create_string_buffer(h)))
                 self.peers[i]=other
         dist.barrier(group)
+        # Non-owning view of Mail.merged. close() owns the HIP allocation.
+        device=torch.device("cuda",torch.cuda.current_device())
+        storage=torch._C._construct_storage_from_data_pointer(
+            ptr.value,device,90*32*512*2)
+        self.merged=torch.empty(0,dtype=torch.bfloat16,device=device).set_(
+            storage,0,(90,32,512))
 
     def close(self):
+        self.merged=None
         torch.cuda.synchronize()
         dist.barrier(self.group)
         for i,ptr in enumerate(self.peers):
@@ -104,7 +112,7 @@ class PeerGroup:
                 torch.cuda.current_stream().cuda_stream))
         return out if q else (out,om,ol)
 
-    def run(self,q,kv,ids,scale,counts,out=None,sink=None,output_only=False):
+    def run(self,q,kv,ids,scale,counts,out=None,sink=None,output_only=False,verify_direct=False):
         rows=q.shape[0]//2
         sl=slice(rows*self.rank,rows*(self.rank+1))
         early=getattr(self, "early", None)
@@ -122,12 +130,21 @@ class PeerGroup:
                     init_logger(__name__).info_once("HY4 early TP2 exchange verified")
         else:
             query=self.exchange(q)
-        if out is None:
+        # A captured projection consumes the result before the next exchange.
+        direct=output_only and out is None and (verify_direct or torch.cuda.is_current_stream_capturing())
+        if direct:
+            out=self.merged[:rows*2]
+        elif out is None:
             out=q.new_empty((rows*2,32,512))
         assert out.is_contiguous() and out.shape==(rows*2,32,512) and rows in (27,30,33,36,39,42,45)
-        remote=_Mailbox(self.peers[1-self.rank])
+        offset=self.rank*rows*32*512*2 if direct else 0
+        remote=_Mailbox(self.peers[1-self.rank]+offset)
         m,l=fused(query,kv,ids[sl],scale,sink,None if counts is None else counts.view(-1)[sl],
                   out,remote,self.rank,output_only)
+        if direct:
+            checked(self.lib.wait_merged(self.peers[self.rank],self.peers[1-self.rank],
+                                         torch.cuda.current_stream().cuda_stream))
+            return out,None,None
         om=ol=None
         if not output_only:
             om,ol=m.new_empty(rows*2,32),l.new_empty(rows*2,32)
