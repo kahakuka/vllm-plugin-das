@@ -90,7 +90,7 @@ __global__ void __launch_bounds__(256,3) finish(Mail* me,Mail* peer,int rank,int
     int local=rank*rows+r, dst=(1-rank)*rows+r;
     int lo=2*r+rank, hi=2*r+1-rank;
     Vec* buf=peer->slot[step&1].data[r];
-    if(b==0 && t<8){
+    if(m && b==0 && t<8){
         buf[t]=m[hi*8+t];buf[8+t]=l[hi*8+t];
         om[local*8+t]=m[lo*8+t];ol[local*8+t]=l[lo*8+t];
     }
@@ -109,7 +109,7 @@ __global__ void __launch_bounds__(256,3) finish(Mail* me,Mail* peer,int rank,int
     #pragma unroll
     for(int j=b*256+t;j<2048;j+=256*B)y[dst*2048+j]=me->merged[r][j];
     const Vec* inbox=me->slot[step&1].data[r];
-    if(b==0 && t<8){
+    if(m && b==0 && t<8){
         om[dst*8+t]=inbox[t];ol[dst*8+t]=inbox[8+t];
     }
 }

@@ -15,8 +15,23 @@ def wrap_backend(base):
     native = implementation._bf16_flash_mla_kernel
 
     class HY4D576Impl(implementation):
-        _bf16_flash_mla_kernel = bind_native(native, {
-            'flash_mla_sparse_fwd': policy.sparse_entry(native.__globals__['flash_mla_sparse_fwd'])})
+        _sparse = staticmethod(policy.sparse_entry(native.__globals__['flash_mla_sparse_fwd']))
+        _full_bf16 = bind_native(native, {'flash_mla_sparse_fwd': _sparse.__func__})
+
+        def _bf16_flash_mla_kernel(self, q, kv_c_and_k_pe_cache, topk_indices,
+                                   topk_length=None, actual_num_heads=None, out=None):
+            if (policy.ACTIVE and not policy.selected.get() and self.dcp_world_size == 1
+                    and not self.need_to_return_lse_for_decode and self.prefill_padding == 32
+                    and q.shape[1] == 32 and actual_num_heads in (None, 32)
+                    and out is None and q.shape[0] in (54, 60, 66, 72, 78, 84, 90)):
+                kv = kv_c_and_k_pe_cache.view(-1, 1, kv_c_and_k_pe_cache.shape[-1])
+                ids = topk_indices.view(q.shape[0], 1, -1)
+                sink = self._sinks_for_query(q, head_dim=1, kernel_heads=32)
+                output, _, _ = self._sparse(q, kv, ids, self.softmax_scale, attn_sink=sink,
+                                             topk_length=topk_length, output_only=True)
+                return output, None
+            return self._full_bf16(q, kv_c_and_k_pe_cache, topk_indices,
+                                   topk_length, actual_num_heads, out)
 
         def _forward_fp8_kv_separate_prefill_decode(self, q, cache, indices, metadata):
             forward = super()._forward_fp8_kv_separate_prefill_decode

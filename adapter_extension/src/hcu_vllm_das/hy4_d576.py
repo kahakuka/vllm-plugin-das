@@ -63,7 +63,7 @@ def resident_d576_with_sink(q, kv, indices, scale, sink, lengths):
 
 
 def sparse_entry(fallback):
-    def sparse(q, kv, indices, sm_scale, d_v=512, attn_sink=None, topk_length=None, out=None):
+    def sparse(q, kv, indices, sm_scale, d_v=512, attn_sink=None, topk_length=None, out=None, *, output_only=False):
         if (ACTIVE and not selected.get() and d_v == 512 and q.shape[0] <= 90
                 and resident_geometry(q, kv, indices)
                 and (out is None or out.is_contiguous() and out.shape == (q.shape[0], 32, 512))):
@@ -104,12 +104,17 @@ def sparse_entry(fallback):
                         test = peer.run(q, kv, indices, sm_scale, counts, sink=full)
                         if not all(x.equal(y) for x, y in zip(test, reference)):
                             raise RuntimeError("HY4 TP2 heads verification failed")
+                        if output_only:
+                            only = peer.run(q, kv, indices, sm_scale, counts, sink=full, output_only=True)
+                            if not only[0].equal(reference[0]):
+                                raise RuntimeError("HY4 output-only attention mismatch")
+                            init_logger(f'vllm.{__name__}').info_once("HY4 output-only attention verified")
                         peer.sinks[key] = full
                         init_logger(f'vllm.{__name__}').info_once(f"HY4 TP2 heads {q.shape[0]} verified tp_heads 8")
                     if key in peer.sinks:
                         if capturing:
                             init_logger(f'vllm.{__name__}').info_once(f"HY4 TP2 graph sink={attn_sink is not None}")
-                        return peer.run(q, kv, indices, sm_scale, counts, out, peer.sinks[key])
+                        return peer.run(q, kv, indices, sm_scale, counts, out, peer.sinks[key], output_only)
             return fused(q, kv, indices, sm_scale, attn_sink, n, d, 2, reuse, out, counts)
         if (not ACTIVE and not selected.get()) or d_v != 512 or not resident_geometry(q, kv, indices):
             return fallback(q, kv, indices, sm_scale, d_v, attn_sink, topk_length, out)

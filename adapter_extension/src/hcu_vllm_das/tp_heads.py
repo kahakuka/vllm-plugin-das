@@ -76,7 +76,7 @@ class PeerGroup:
                 torch.cuda.current_stream().cuda_stream))
         return out if q else (out,om,ol)
 
-    def run(self,q,kv,ids,scale,counts,out=None,sink=None):
+    def run(self,q,kv,ids,scale,counts,out=None,sink=None,output_only=False):
         rows=q.shape[0]//2
         sl=slice(rows*self.rank,rows*(self.rank+1))
         early=getattr(self, "early", None)
@@ -99,11 +99,14 @@ class PeerGroup:
         assert out.is_contiguous() and out.shape==(rows*2,32,512) and rows in (27,30,33,36,39,42,45)
         remote=_Mailbox(self.peers[1-self.rank])
         m,l=fused(query,kv,ids[sl],scale,sink,None if counts is None else counts.view(-1)[sl],
-                  out,remote,self.rank)
-        om,ol=m.new_empty(rows*2,32),l.new_empty(rows*2,32)
+                  out,remote,self.rank,output_only)
+        om=ol=None
+        if not output_only:
+            om,ol=m.new_empty(rows*2,32),l.new_empty(rows*2,32)
         checked(self.lib.collect(self.peers[self.rank],self.peers[1-self.rank],
-                self.rank,rows,self.collect_blocks,m.data_ptr(),l.data_ptr(),
-                out.data_ptr(),om.data_ptr(),ol.data_ptr(),torch.cuda.current_stream().cuda_stream))
+                self.rank,rows,self.collect_blocks,
+                *(None if a is None else a.data_ptr() for a in (m,l,out,om,ol)),
+                torch.cuda.current_stream().cuda_stream))
         return out,om,ol
 
 """Diagnostic fused 64-head D576 attention, one kernel block per group of selected keys."""
@@ -137,7 +140,8 @@ def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
     m=tl.max(logits,axis=1)
     exp=tl.exp(logits-tl.where(m==-float('inf'),0.,m)[:,None])
     total=tl.sum(exp,axis=1)
-    tl.store(M+p*64+h,m)
+    if M is not None:
+        tl.store(M+p*64+h,m)
     tl.store(L+p*64+h,m+tl.log(total))
     norm=(exp/tl.where(total>0,total,1.)[:,None]).to(tl.bfloat16)
     for i in tl.static_range(512//D):
@@ -159,8 +163,8 @@ def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.con
         row = tl.program_id(0)
         head = tl.program_id(1)
     i = (row * PARTS + tl.arange(0, PARTS)) * 64 + head
-    m = tl.load(M + i)
-    x = tl.where(m == -float('inf'), -float('inf'), tl.load(L + i))
+    # Fully masked partitions store -inf + log(0) in L.
+    x = tl.load(L + i)
     peak = tl.max(x, 0)
     if SINK:
         sink = tl.load(S + head)
@@ -169,9 +173,10 @@ def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.con
     w = tl.exp(x - peak)
     z = tl.sum(w, 0)
     j = row * 64 + head
-    if tl.program_id(2) == 0:
-        tl.store(OM + j, tl.max(m, 0))
-        tl.store(OL + j, tl.where(z > 0, peak + tl.log(z), float('inf')))
+    if M is not None:
+        if tl.program_id(2) == 0:
+            tl.store(OM + j, tl.max(tl.load(M + i), 0))
+            tl.store(OL + j, tl.where(z > 0, peak + tl.log(z), float('inf')))
     if SINK:
         z += tl.exp(sink - peak)
     cols = tl.program_id(2) * BLOCK + tl.arange(0, BLOCK)
@@ -182,13 +187,15 @@ def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.con
     tl.store(dest + base + cols, tl.where(z > 0, y / z, 0.))
 
 
-def fused(q,kv,ids,scale,sink,counts,out,remote,rank):
+def fused(q,kv,ids,scale,sink,counts,out,remote,rank,output_only):
     rows=q.shape[0]
     parts=32
     v=q.new_empty(rows*parts,64,512)
-    m=q.new_empty((rows*parts,64),dtype=torch.float32)
-    l=torch.empty_like(m)
-    om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
+    l=q.new_empty((rows*parts,64),dtype=torch.float32)
+    m=om=ol=None
+    if not output_only:
+        m=torch.empty_like(l)
+        om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
             kv.shape[0],counts,64,64,True,True,num_warps=4,num_stages=1,
             waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16,misched_regpressure=False)
