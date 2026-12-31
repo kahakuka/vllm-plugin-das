@@ -191,6 +191,6 @@ def fused(q,kv,ids,scale,sink,counts,out,remote,rank):
     om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
             kv.shape[0],counts,64,64,True,True,num_warps=4,num_stages=1,
-            waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16)
+            waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16,misched_regpressure=False)
     _cache_merge[(64,rows,2)](v,m,l,sink,out,om,ol,remote,rank,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
     return om,ol

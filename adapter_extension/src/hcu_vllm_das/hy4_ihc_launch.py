@@ -65,7 +65,7 @@ def tuned_chain(x, *args, **kwargs):
         from .ihc_group import triton_ihc_post_pre_rms_norm
         logger.info_once(f"HY4 iHC group active {rows}")
         return triton_ihc_post_pre_rms_norm(
-            x,*args,token_first=rows==36,warps=4,stride=12,group=2 if rows in (30,36) else 1)
+            x,*args,token_first=False,warps=4,stride=12,group=1)
     return _base_tuned_chain(x,*args,**kwargs)
 
 
