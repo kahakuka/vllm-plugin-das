@@ -185,12 +185,15 @@ template<bool ADD> __global__ void reduce(Mail* me,const long* ids,const float* 
     int r=blockIdx.x/3, i=blockIdx.x%3*256+threadIdx.x;
     if(threadIdx.x<R) wait_for(me,threadIdx.x);
     __syncthreads();
+    Vec values[8];
+    #pragma unroll
+    for(int k=0;k<8;k++) values[k]=me->received[r*8+k][i];
     float acc[8]={};
     #pragma unroll
     for(int k=0;k<8;k++){
         int index=r*8+k;
         if(ids[index]>=0){
-            Vec v=me->received[index][i];
+            Vec v=values[k];
             #pragma unroll
             for(int j=0;j<8;j++) acc[j]=fmaf(float(v.x[j]),w[index],acc[j]);
         }

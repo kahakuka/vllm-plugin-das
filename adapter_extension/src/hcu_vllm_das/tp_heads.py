@@ -72,7 +72,7 @@ class PeerGroup:
             om=m.new_empty(2*rows,32)
             ol=l.new_empty(2*rows,32)
         checked(self.lib.exchange(self.peers[self.rank],self.peers[1-self.rank],
-                self.rank,rows,self.blocks,*(None if a is None else a.data_ptr() for a in (x,m,l,out,om,ol)),
+                self.rank,rows,4 if q else self.blocks,*(None if a is None else a.data_ptr() for a in (x,m,l,out,om,ol)),
                 torch.cuda.current_stream().cuda_stream))
         return out if q else (out,om,ol)
 

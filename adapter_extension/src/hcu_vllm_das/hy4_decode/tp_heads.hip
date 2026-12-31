@@ -14,7 +14,7 @@ extern "C" int open_peer(Mail** ptr,hipIpcMemHandle_t* h){
 }
 extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHandle(p);}
 
-template<bool Q, int B> __global__ void post(Mail* me, Mail* peer, int rank, int rows,
+template<bool Q, int B> __global__ void __launch_bounds__(256,3) post(Mail* me, Mail* peer, int rank, int rows,
         const Vec* x,const Vec* m,const Vec* l,Vec* y,Vec* om,Vec* ol){
     int id=blockIdx.x, r=id/B, b=id%B, t=threadIdx.x;
     constexpr int N=Q?2304:2048;
@@ -36,6 +36,20 @@ template<bool Q, int B> __global__ void post(Mail* me, Mail* peer, int rank, int
     if(!t){
         me->step[id]=step;
         ((volatile Mail*)peer)->ready[id]=step;
+        if constexpr(Q && B==4){
+            unsigned long long start=__builtin_amdgcn_s_memrealtime();
+            while(((volatile Mail*)me)->ready[id]<step){
+                unsigned long long now=__builtin_amdgcn_s_memrealtime();
+                if(now>=start && now-start>200000000ull)__builtin_trap();
+            }
+        }
+    }
+    // At most 45*4 blocks, within the same residency bound as finish.
+    if constexpr(Q && B==4){
+        __syncthreads();
+        const Vec* src=me->slot[step&1].data[r];
+        #pragma unroll
+        for(int j=b*256+t;j<N;j+=256*B)y[hi*N+j]=src[j];
     }
 }
 template<bool Q, int B> __global__ void readback(Mail* me,int rank,int rows,Vec* y,Vec* om,Vec* ol){
@@ -60,7 +74,7 @@ template<bool Q, int B> __global__ void readback(Mail* me,int rank,int rows,Vec*
 }
 extern "C" int exchange(Mail* me, Mail* peer,int rank, int rows, int blocks,
         const Vec* x,const Vec* m,const Vec* l,Vec* y,Vec* om,Vec* ol,hipStream_t s){
-#define RUN(Q,B) {post<Q,B><<<rows*B,256,0,s>>>(me,peer,rank,rows,x,m,l,y,om,ol);readback<Q,B><<<rows*B,256,0,s>>>(me,rank,rows,y,om,ol);}
+#define RUN(Q,B) {post<Q,B><<<rows*B,256,0,s>>>(me,peer,rank,rows,x,m,l,y,om,ol);if constexpr(!(Q && B==4))readback<Q,B><<<rows*B,256,0,s>>>(me,rank,rows,y,om,ol);}
 #define CASE(B) if(blocks==B){if(m) RUN(false,B) else RUN(true,B)}
     CASE(2) else CASE(4) else CASE(8) else return -1;
     return hipGetLastError();
