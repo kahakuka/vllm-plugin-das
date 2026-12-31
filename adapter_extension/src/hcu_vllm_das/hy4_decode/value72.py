@@ -43,6 +43,8 @@ def try_project(x, w, out):
             and x.is_cuda and x.dtype==w.dtype==out.dtype==torch.bfloat16):
         return False
     cfg=(32,64,64,1,False,2,2) if m<=60 else (32,128,64,1,False,4,2)
+    if m == 60:
+        cfg=(64,64,128,1,False,4,2)
     project(x,w,out,*cfg)
     if m not in _seen:
         if torch.cuda.is_current_stream_capturing():
