@@ -520,6 +520,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         rows = q.size(0)
         neox = getattr(rotary, "is_neox_style", None)
         group = {(90, False): 2, (90, True): 2, (84, False): 2, (84, True): 4, (78, False): 2, (78, True): 4, (72, False): 2, (72, True): 4, (48, False): 2, (54, False): 4, (60, False): 2, (66, False): 4, (48, True): 8, (54, True): 8, (60, True): 4, (66, True): 2}.get((rows, neox))
+        pending_rope = None
         if (group and positions.shape == (3, rows) and positions.is_cuda
                 and rotary.head_size == rotary.rotary_dim == 64
                 and getattr(rotary, "mrope_interleaved", False)
@@ -533,7 +534,15 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             key = (rows, neox, cache.dtype)
             checked = getattr(self, "_strided_rope_checked", ())
             if key in checked:
-                rotate(q[:, :, 192:], k_pe, positions, cache, neox, group)
+                # The non-indexed compact path runs on the current stream. Defer
+                # rotation until it can share the TP2 exchange launch.
+                if (not neox and cache.dtype == torch.bfloat16 and positions.dtype == torch.long
+                        and k_pe.stride(0) % 2 == 0 and self.is_sparse and self.skip_topk
+                        and llama_4_scaling is None and BreakableCUDAGraphCapture.current() is None
+                        and torch.cuda.is_current_stream_capturing()):
+                    pending_rope = (k_pe, positions, cache)
+                else:
+                    rotate(q[:, :, 192:], k_pe, positions, cache, neox, group)
             elif not torch.cuda.is_current_stream_capturing():
                 qr, kr = self.rotary_emb(positions, q[:, :, 192:].clone(), k_pe.clone())
                 rotate(q[:, :, 192:], k_pe, positions, cache, neox, group)
@@ -585,7 +594,8 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                         if direct:
                             from vllm.logger import init_logger
                             init_logger("vllm.hy4.tp").info_once(f"HY4 compact TP2 graph {rows} indexed={indexed}")
-                            joined_q = peer.compact_query(q, layer._compact_weights)
+                            joined_q = peer.compact_query(q, layer._compact_weights, pending_rope)
+                            pending_rope = None
                             pre = joined_q.view(rows, 32, 576)
                         elif indexed or check:
                             pre = pack(q[:, :, :192].transpose(0, 1), layer.W_UK_T, q[:, :, 192:], 64, 128, 4)
@@ -597,6 +607,8 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                                     layer._compact_verified = (*verified, rows)
                                     from vllm.logger import init_logger
                                     init_logger("vllm.hy4.tp").info_once(f"HY4 compact TP2 query verified {rows} indexed={indexed}")
+            if pending_rope is not None:
+                rotate(q[:, :, 192:], *pending_rope, neox, group)
             if indexed:
                 self.indexer(hidden_states, (q_c, index_quant) if index_quant is not None else q_c, positions, self.indexer_rope_emb)
             if self.is_sparse:

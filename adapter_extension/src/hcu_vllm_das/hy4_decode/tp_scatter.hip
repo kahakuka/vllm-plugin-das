@@ -22,15 +22,16 @@ extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHan
 
 __global__ void __launch_bounds__(768) exchange_shard(const Vec* send,const Vec* local,Mail* me,Mail* peer,Vec* out){
     int block=blockIdx.x,i=block*B+threadIdx.x;
+    Vec x=local[i];
+    Vec read=send[i];
     unsigned step=me->step[block]+1;
-    peer->data[step&1][i]=send[i];
+    peer->data[step&1][i]=read;
     __threadfence_system();
     __syncthreads();
     if(!threadIdx.x){
         me->step[block]=step;
         ((volatile Mail*)peer)->ready[block]=step;
     }
-    Vec x=local[i];
     if(!threadIdx.x){
         unsigned long long start=__builtin_amdgcn_s_memrealtime();
         while(((volatile Mail*)me)->ready[block]<step){

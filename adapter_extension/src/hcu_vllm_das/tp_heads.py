@@ -60,6 +60,7 @@ class PeerGroup:
         lib.release.argtypes=[P,C.c_bool]
         lib.exchange.argtypes=[P,P,I,I,I,P,P,P,P,P,P,P]
         lib.compact.argtypes=[P,P,I,I,I,P,P,P]
+        lib.compact_rot.argtypes=[P,P,I,I,I,P,P,P,I,P,I,I,P,P]
         lib.collect.argtypes=[P,P,I,I,I,P,P,P,P,P,P]
         lib.wait_merged.argtypes=[P,P,P]
         self.collect_blocks=4
@@ -97,14 +98,20 @@ class PeerGroup:
         checked(self.lib.release(self.peers[self.rank],True))
 
 
-    def compact_query(self, x, weights):
+    def compact_query(self, x, weights, rope=None):
         from .hy4_decode.qpack72 import _pack
         rows = x.shape[0] // 2
         raw = x.new_empty((rows, 64, 256))
         out = x.new_empty((rows, 64, 576))
-        checked(self.lib.compact(self.peers[self.rank], self.peers[1-self.rank],
-                self.rank, rows, x.stride(0)//8, x.data_ptr(), raw.data_ptr(),
-                torch.cuda.current_stream().cuda_stream))
+        args = (self.peers[self.rank], self.peers[1-self.rank], self.rank, rows,
+                x.stride(0)//8, x.data_ptr(), raw.data_ptr())
+        stream = torch.cuda.current_stream().cuda_stream
+        if rope is None:
+            checked(self.lib.compact(*args, stream))
+        else:
+            key, pos, cache = rope
+            checked(self.lib.compact_rot(*args, key.data_ptr(), key.stride(0)//2,
+                    pos.data_ptr(), *pos.stride(), cache.data_ptr(), stream))
         _pack[(4, 1, 64)](raw, weights, raw[:, :, 192:], out, rows, 16384,
                           64, 128, 64, num_warps=4, num_stages=1,
                           schedule_hint="memory-bound-attention")

@@ -36,6 +36,70 @@ __global__ void __launch_bounds__(256,3) post_short(Mail* me, Mail* peer, int ra
     y[(2*r+1-rank)*1024+j]=me->slot[step&1].data[r][j];
 }
 
+#include <hip/hip_bf16.h>
+using BF=__hip_bfloat16;
+struct alignas(4) Pair { BF a,b; };
+__device__ __forceinline__ Pair rotated(Pair x,BF c,BF s){
+    BF ac=__float2bfloat16(float(x.a)*float(c));
+    BF as=__float2bfloat16(float(x.a)*float(s));
+    BF bc=__float2bfloat16(float(x.b)*float(c));
+    BF bs=__float2bfloat16(float(x.b)*float(s));
+    return {__float2bfloat16(float(ac)-float(bs)),__float2bfloat16(float(bc)+float(as))};
+}
+__global__ void __launch_bounds__(256,3) post_rot(Mail* me, Mail* peer, int rank, int rows,
+        int stride, Vec* x,Vec* y,Pair* key,int ks,const long* pos,int ps,int pt,const BF* cache){
+    int id=blockIdx.x, r=id/4, lane=threadIdx.x, d=lane%32;
+    int axis=d<30 ? d%3 : 0;
+    if(id>=4*rows){
+        int kr=(id-4*rows)*8+lane/32;
+        if(kr<2*rows){
+            const BF* cs=cache+pos[axis*ps+kr*pt]*64+d;
+            auto* k=key+kr*ks+d;
+            *k=rotated(*k,cs[0],cs[32]);
+        }
+        return;
+    }
+    unsigned step=me->step[id]+1;
+    int dst=(1-rank)*rows+r,src=rank*rows+r;
+    const BF* ca=cache+pos[axis*ps+dst*pt]*64+d;
+    const BF* cb=cache+pos[axis*ps+src*pt]*64+d;
+    int h=(id%4)*8+lane/32, t=h*128+96+d;
+    auto* a=reinterpret_cast<Pair*>(x+dst*stride)+t;
+    auto* b=reinterpret_cast<Pair*>(x+src*stride)+t;
+    Pair qa=*a,qb=*b;
+    BF ac=ca[0],as=ca[32],bc=cb[0],bs=cb[32];
+    auto* remote=peer->slot[step&1].data[r];
+    auto* local=y+(2*r+rank)*1024;
+    if(lane<192){
+        int v=(id%4)*256+lane/24*32+lane%24;
+        remote[v]=x[dst*stride+v];
+        local[v]=x[src*stride+v];
+    }
+    Pair ra=rotated(qa,ac,as),rb=rotated(qb,bc,bs);
+    reinterpret_cast<Pair*>(remote)[t]=ra;
+    reinterpret_cast<Pair*>(local)[t]=rb;
+    *a=ra;
+    *b=rb;
+    __threadfence_system();
+    __syncthreads();
+    if(!lane){
+        me->step[id]=step;
+        ((volatile Mail*)peer)->ready[id]=step;
+        unsigned long long start=__builtin_amdgcn_s_memrealtime();
+        while(((volatile Mail*)me)->ready[id]<step){
+            unsigned long long now=__builtin_amdgcn_s_memrealtime();
+            if(now>=start && now-start>200000000ull)__builtin_trap();
+        }
+    }
+    __syncthreads();
+    int j=(id%4)*256+lane;
+    y[(2*r+1-rank)*1024+j]=me->slot[step&1].data[r][j];
+}
+extern "C" int compact_rot(Mail* me,Mail* peer,int rank,int rows,int stride,Vec* x,Vec* y,
+        Pair* key,int ks,const long* pos,int ps,int pt,const BF* cache,hipStream_t s){
+    post_rot<<<rows*4+(rows+3)/4,256,0,s>>>(me,peer,rank,rows,stride,x,y,key,ks,pos,ps,pt,cache);
+    return hipGetLastError();
+}
 extern "C" int compact(Mail* me,Mail* peer,int rank,int rows,int stride,const Vec* x,Vec* y,hipStream_t s){
     post_short<<<rows*4,256,0,s>>>(me,peer,rank,rows,stride,x,y);
     return hipGetLastError();

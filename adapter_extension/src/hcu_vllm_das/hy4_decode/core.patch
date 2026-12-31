@@ -175,20 +175,24 @@
 +            return None, lambda: None
 --- a/vllm/model_executor/layers/fused_moe/router/gate_linear.py
 +++ b/vllm/model_executor/layers/fused_moe/router/gate_linear.py
-@@ -281,0 +282,6 @@
+@@ -281,0 +282,10 @@
 +        wt = getattr(self, "_hy4_weight_t", None)
 +        if (wt is not None and x.ndim == 2 and x.shape[1] == 6144 and x.shape[0] in self._hy4_rows
 +                and x.dtype == torch.bfloat16 and x.is_contiguous()):
 +            if torch.cuda.is_current_stream_capturing():
 +                logger.info_once("HY4 verified transposed FP32 router captured")
++            if x.shape[0] == 42:
++                padded = x.new_empty((46, 6144), dtype=torch.float32)
++                padded[:42].copy_(x)
++                return self._return(torch.mm(padded, wt)[:42])
 +            return self._return(torch.mm(x.float(), wt))
-@@ -390,0 +397,18 @@
+@@ -390,0 +401,19 @@
 +        if hasattr(layer, "_hy4_rows"):
 +            layer._hy4_weight_t = None
 +            if (layer.weight.is_cuda and layer.weight.dtype == torch.float32
 +                    and layer.weight.shape == (256, 6144) and layer.bias is None):
 +                wt = layer.weight.T.contiguous()
-+                ids = torch.arange(max(layer._hy4_rows) * 6144, device=wt.device)
++                ids = torch.arange(46 * 6144, device=wt.device)
 +                probe = (ids.float() * .137).sin().bfloat16().view(-1, 6144)
 +                verified = []
 +                for rows in layer._hy4_rows:
@@ -196,7 +200,8 @@
 +                    reference = layer(test)
 +                    if layer.return_bias:
 +                        reference = reference[0]
-+                    if torch.equal(torch.mm(test.float(), wt), reference):
++                    padded = probe[:46] if rows == 42 else test
++                    if torch.equal(torch.mm(padded.float(), wt)[:rows], reference):
 +                        verified.append(rows)
 +                layer._hy4_rows = tuple(verified)
 +                layer._hy4_weight_t = wt
@@ -401,7 +406,7 @@
 +            self.gate.quant_method = _GateLinearMethod()
 +        if not isinstance(self.gate.quant_method, _GateLinearMethod):
 +            raise RuntimeError("Expected an unquantized HY4 gate")
-+        self.gate._hy4_rows = (27, 30, 36, 39, 45)
++        self.gate._hy4_rows = (27, 30, 36, 39, 42, 45)
 @@ -153 +163 @@
 -            num_experts=self.n_routed_experts,
 +            num_experts=self.n_routed_experts, is_sequence_parallel=True,

@@ -260,7 +260,7 @@ def triton_ihc_post_pre_rms_norm(
         TOKEN_FIRST=token_first,
         GROUP=group,
         num_warps=4,
-        max_memory_cluster_dwords=32, enable_fp_fusion=False,
+        enable_fp_fusion=False,
     )
     _ihc_post_pre_rms_norm_stage2[(num_tokens,)](
         y,

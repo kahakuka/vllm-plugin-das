@@ -25,7 +25,7 @@
   ],
   "vllm/model_executor/layers/fused_moe/router/gate_linear.py": [
     "dac35035853e6d737983b5c28c4b20615b36cf0690611d4ae034668e1704c3b5",
-    "39b9fbf39ab16957a417436cfb385b9d7d17e844392a7e7be7a4bb1da264d504"
+    "fa6ea97bc868aecffbcd2881fe7bc3f3c9295e07e414b2d732dc45d5c564e43b"
   ],
   "vllm/model_executor/layers/fused_moe/runner/shared_experts.py": [
     "f217b9bbd99db5f69c8fb460b5656435ceee564830b070dab7f959859fd66bce",
@@ -45,7 +45,7 @@
   ],
   "vllm/models/hy_v4/nvidia/moe.py": [
     "b1ee3655793c64184d8c924cc0943090353db5fb9f2c9440e9fdf5a5263ed0e8",
-    "33c3bee0eec99c4a5110321b379222c09450e9d0d0b61316a32aa16b677231bc"
+    "156e2a21f95849cc3698695dfd1867d1ab5db01dd1c57c2b4a0f29c9797c7123"
   ],
   "vllm/v1/attention/backends/mla/flashmla_sparse.py": [
     "2fdaa4f410e3723dc77f2d812320dbb9ebbeb6b31eef9485a0af25d6047d2713",
