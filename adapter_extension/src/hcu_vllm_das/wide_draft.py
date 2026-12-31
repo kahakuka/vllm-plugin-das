@@ -24,6 +24,11 @@ def output(peer,logits):
 def pick(peer,x,w,cfg):
     width=120832//EP_SIZE
     tile=w.narrow(0,peer.rank//2*width,width)
-    return output(peer,project(inputs(peer,x),tile,*cfg))
+    hidden=inputs(peer,x)
+    if EP_SIZE == 8 and 12 <= x.shape[0] <= 15:
+        return output(peer,project(hidden,tile,64,128,128,8,1,
+                                   schedule_hint="memory-bound-attention",
+                                   misched_regpressure=False))
+    return output(peer,project(hidden,tile,*cfg))
 
 CFG = (64, 128, 128, 4, 1)

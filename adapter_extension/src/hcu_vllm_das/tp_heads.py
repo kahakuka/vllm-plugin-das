@@ -32,7 +32,7 @@ def local_indices(rows):
     ready = sum(sink is not None and n == rows for sink, n in peer.sinks)
     if ready != 78 or (rows % 12 and not getattr(peer, "boundary_ok", {}).get(rows, False)):
         return False
-    init_logger(__name__).info_once(f"HY4 TP2 local index graph {rows} verified sinks {ready}")
+    init_logger("vllm.hy4.tp").info_once(f"HY4 TP2 local index graph {rows} verified sinks {ready}")
     return True
 
 
