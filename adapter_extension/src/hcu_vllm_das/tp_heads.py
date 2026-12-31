@@ -98,15 +98,17 @@ class PeerGroup:
         checked(self.lib.release(self.peers[self.rank],True))
 
 
-    def compact_query(self, x, weights, rope=None):
+    def compact_query(self, x, weights, rope=None, local=False):
         from .hy4_decode.qpack72 import _pack
         rows = x.shape[0] // 2
-        raw = x.new_empty((rows, 64, 256))
+        raw = x.view(rows, 64, 256) if local else x.new_empty((rows, 64, 256))
         out = x.new_empty((rows, 64, 576))
         args = (self.peers[self.rank], self.peers[1-self.rank], self.rank, rows,
                 x.stride(0)//8, x.data_ptr(), raw.data_ptr())
         stream = torch.cuda.current_stream().cuda_stream
-        if rope is None:
+        if local:
+            assert rope is None
+        elif rope is None:
             checked(self.lib.compact(*args, stream))
         else:
             key, pos, cache = rope

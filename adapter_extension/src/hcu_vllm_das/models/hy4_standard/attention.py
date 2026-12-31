@@ -452,6 +452,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
         gate_score = None
         kv_c_normed = None
+        local_rank = -1
         q_c = None
         index_quant = None
         if self.q_lora_rank is not None:
@@ -502,7 +503,18 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                 from ...twin_qb import joined
                 q, index_quant = joined(self, q_in, q_c)
             else:
-                q = self.q_b_proj(q_in)[0]
+                q = None
+                if (rows in (72, 78, 84, 90) and index_quant is not None and self.skip_topk
+                        and self.is_sparse and llama_4_scaling is None and positions.shape == (3, rows)
+                        and self.mla_attn.impl.dcp_world_size == 1
+                        and BreakableCUDAGraphCapture.current() is None):
+                    from ...twin_qb import local_query
+                    q = local_query(self, q_in)
+                if q is None:
+                    q = self.q_b_proj(q_in)[0]
+                else:
+                    from vllm.distributed import get_tp_group
+                    local_rank = get_tp_group().rank_in_group
         else:
             assert self.q_proj is not None
             assert self.kv_a_proj_with_mqa is not None
@@ -536,7 +548,9 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             if key in checked:
                 # The non-indexed compact path runs on the current stream. Defer
                 # rotation until it can share the TP2 exchange launch.
-                if (not neox and cache.dtype == torch.bfloat16 and positions.dtype == torch.long
+                if local_rank >= 0:
+                    rotate(q[:, :, 192:], k_pe, positions, cache, neox, group, local_rank)
+                elif (not neox and cache.dtype == torch.bfloat16 and positions.dtype == torch.long
                         and k_pe.stride(0) % 2 == 0 and self.is_sparse and self.skip_topk
                         and llama_4_scaling is None and BreakableCUDAGraphCapture.current() is None
                         and torch.cuda.is_current_stream_capturing()):
@@ -594,7 +608,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                         if direct:
                             from vllm.logger import init_logger
                             init_logger("vllm.hy4.tp").info_once(f"HY4 compact TP2 graph {rows} indexed={indexed}")
-                            joined_q = peer.compact_query(q, layer._compact_weights, pending_rope)
+                            joined_q = peer.compact_query(q, layer._compact_weights, pending_rope, local_rank >= 0)
                             pending_rope = None
                             pre = joined_q.view(rows, 32, 576)
                         elif indexed or check:
@@ -607,6 +621,8 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                                     layer._compact_verified = (*verified, rows)
                                     from vllm.logger import init_logger
                                     init_logger("vllm.hy4.tp").info_once(f"HY4 compact TP2 query verified {rows} indexed={indexed}")
+            if local_rank >= 0 and (pre is None or not direct or key not in checked):
+                raise RuntimeError("HY4 local Q-B requires compact attention")
             if pending_rope is not None:
                 rotate(q[:, :, 192:], *pending_rope, neox, group)
             if indexed:

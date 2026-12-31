@@ -31,3 +31,46 @@ def joined(layer, q_in, q_c):
         layer._qb_checked.add(rows)
         init_logger('vllm.hy4.joint').info_once(f'HY4 joint Q views verified {rows}')
     return target,index
+
+
+def local_query(layer, q_in):
+    """Replicate Q-B once and project only this rank's token rows."""
+    from hcu_adapter.kernels.int8_scaled_mm_cpp import try_scaled_mm
+    from vllm.distributed import get_tp_group
+    from vllm.logger import init_logger
+    from .tp_heads import local_indices
+    tp = get_tp_group()
+    rank = tp.rank_in_group
+    m = q_in.data.shape[0] // 2
+    a = layer.q_b_proj
+    attn = layer.mla_attn
+    capturing = torch.cuda.is_current_stream_capturing()
+    if tp.world_size != 2 or a.weight.shape != (2048, 8192):
+        return None
+    if capturing:
+        if (m not in getattr(layer, "_row_qb_verified", ())
+                or 2*m not in getattr(attn, "_compact_verified", ())
+                or not getattr(attn, "_early_verified", False)
+                or not local_indices(2*m) or not getattr(tp._hy4_heads, "checked_early", False)):
+            return None
+    elif not hasattr(layer, "_row_qb"):
+        w = tp.all_gather(a.weight.T.contiguous(), dim=0)
+        s = tp.all_gather(a.weight_scale.reshape(-1, 1).contiguous(), dim=0)
+        layer._row_qb = w, s
+        layer._row_qb_verified = set()
+    elif m in layer._row_qb_verified:
+        return None
+    sl = slice(rank*m, (rank+1)*m)
+    w, s = layer._row_qb
+    q = try_scaled_mm(q_in.data[sl], w, q_in.scale[sl], s)
+    if capturing:
+        if q is None:
+            raise RuntimeError("HY4 missing local Q-B capture plan")
+        init_logger("vllm.hy4.tp").info_once(f"HY4 local Q-B graph {m}")
+        return q.view(2*m, 8192)
+    else:
+        ref = tp.all_gather(a(q_in)[0], dim=0).view(2, 2*m, 8192)
+        if q is None or not q.equal(torch.cat((ref[0, sl], ref[1, sl]), 1)):
+            raise RuntimeError(f"HY4 local Q-B mismatch {m}")
+        layer._row_qb_verified.add(m)
+    return None
