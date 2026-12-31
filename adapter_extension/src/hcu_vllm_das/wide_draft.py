@@ -29,6 +29,8 @@ def pick(peer,x,w,cfg):
         return output(peer,project(hidden,tile,64,128,128,8,1,
                                    schedule_hint="memory-bound-attention",
                                    misched_regpressure=False))
+    if EP_SIZE == 16:
+        return output(peer,project(hidden,tile,*cfg,misched_regpressure=False))
     return output(peer,project(hidden,tile,*cfg))
 
 CFG = (64, 128, 128, 4, 1)

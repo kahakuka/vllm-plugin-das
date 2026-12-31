@@ -19,32 +19,31 @@ extern "C" int open_peer(Mail** ptr,hipIpcMemHandle_t* h){
 }
 extern "C" int release(Mail* p,bool own){return own?hipFree(p):hipIpcCloseMemHandle(p);}
 
-__global__ void publish(const Vec* x,Mail* me,Mail* peer){
-    int r=blockIdx.x,t=threadIdx.x;
-    unsigned step=me->step[r]+1;
-    #pragma unroll
-    for(int j=0;j<3;j++)peer->slot[step&1].data[r][j*256+t]=x[r*N+j*256+t];
-    __threadfence_system();
-    __syncthreads();
-    if(!t){
-        me->step[r]=step;
-        ((volatile Mail*)peer)->ready[r]=step;
-    }
-}
-__global__ void collect(const Vec* x,int rank,int rows,Mail* me,Vec* full,Code* out,float* scales){
-    int t=threadIdx.x,d=blockIdx.x,r=d%rows;
+__global__ void collect(const Vec* x,int rank,int rows,Mail* me,Mail* peer,Vec* full,Code* out,float* scales){
+    // Publish the remote rows first. Other blocks can quantize local rows
+    // independently while the publishing blocks wait for the matching peer.
+    int r=blockIdx.x%rows,t=threadIdx.x;
+    bool send=blockIdx.x<rows;
+    int d=(rank^int(send))*rows+r;
     const Vec* src=x+r*N;
-    if(d/rows!=rank){
-        unsigned step=me->step[r];
-    if(!threadIdx.x){
-        unsigned long long start=__builtin_amdgcn_s_memrealtime();
-        while(((volatile Mail*)me)->ready[r]<step){
-            unsigned long long now=__builtin_amdgcn_s_memrealtime();
-            if(now>=start && now-start>200000000ull)__builtin_trap();
+    if(send){
+        unsigned step=me->step[r]+1;
+        #pragma unroll
+        for(int j=0;j<3;j++)peer->slot[step&1].data[r][j*256+t]=x[r*N+j*256+t];
+        __threadfence_system();
+        __syncthreads();
+        if(!t){
+            me->step[r]=step;
+            ((volatile Mail*)peer)->ready[r]=step;
         }
-    }
-    __syncthreads();
-
+        if(!threadIdx.x){
+            unsigned long long start=__builtin_amdgcn_s_memrealtime();
+            while(((volatile Mail*)me)->ready[r]<step){
+                unsigned long long now=__builtin_amdgcn_s_memrealtime();
+                if(now>=start && now-start>200000000ull)__builtin_trap();
+            }
+        }
+        __syncthreads();
         src=me->slot[step&1].data[r];
     }
     float peak=0;
@@ -75,7 +74,6 @@ __global__ void collect(const Vec* x,int rank,int rows,Mail* me,Vec* full,Code* 
 
 }
 extern "C" int exchange(Mail* me,Mail* peer,int rank,int rows,const Vec* x,Vec* full,Code* q,float* s,hipStream_t stream){
-    publish<<<rows,256,0,stream>>>(x,me,peer);
-    collect<<<2*rows,256,0,stream>>>(x,rank,rows,me,full,q,s);
+    collect<<<2*rows,256,0,stream>>>(x,rank,rows,me,peer,full,q,s);
     return hipGetLastError();
 }

@@ -92,6 +92,9 @@ def _ihc_post_pre_rms_norm_stage2(
     partial_row = partial_ptr + token_idx * NUM_SPLITS * PARTIAL_STRIDE
     y_row = y_ptr + token_idx * K_TOTAL
     tl.static_assert(NUM_SPLITS == 24 and HIDDEN_SIZE == 3 * BLOCK_D)
+    norms = ()
+    for j in tl.static_range(3):
+        norms += (tl.load(norm_weight_ptr + j * BLOCK_D + tl.arange(0, BLOCK_D)),)
     if VECTOR:
         sum_squares = tl.zeros((), dtype=tl.float32)
         gates = tl.zeros((8,), dtype=tl.float32)
@@ -164,9 +167,7 @@ def _ihc_post_pre_rms_norm_stage2(
         offsets = hidden_block_idx * BLOCK_D + tl.arange(0, BLOCK_D)
         hidden_mask = offsets < HIDDEN_SIZE
         output = saved[hidden_block_idx]
-        norm_weight = tl.load(
-            norm_weight_ptr + offsets, mask=hidden_mask, other=0.0
-        ).to(tl.float32)
+        norm_weight = norms[hidden_block_idx].to(tl.float32)
         tl.store(
             output_ptr + token_idx * HIDDEN_SIZE + offsets,
             (output * reciprocal_rms * norm_weight).to(output_ptr.dtype.element_ty),
@@ -286,6 +287,6 @@ def triton_ihc_post_pre_rms_norm(
         PRELOAD=preload,
         VECTOR=vector,
         num_warps=warps,
-        max_memory_cluster_dwords=32, enable_fp_fusion=False,
+        enable_fp_fusion=False,
     )
     return output, post, y
