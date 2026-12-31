@@ -56,11 +56,9 @@ def _ihc_post_pre_rms_norm_stage1(
         y = y.to(tl.float32)
 
         mixes = tl.sum(weights * y[None, :], axis=1)
-        pre_mix, post_mix = tl.split(tl.trans(tl.reshape(mixes, (2, 4))))
         partial = partial_ptr + (token_idx * NUM_SPLITS + split_idx) * PARTIAL_STRIDE
-        tl.store(partial, tl.sum(y * y, axis=0))
-        tl.store(partial + 1 + hc_idx, pre_mix, mask=hc_mask)
-        tl.store(partial + 1 + HC_POW2 + hc_idx, post_mix, mask=hc_mask)
+        tl.store(partial + all_gates, mixes)
+        tl.store(partial + 8, tl.sum(y * y, axis=0))
 
 
 @triton.jit
@@ -100,7 +98,7 @@ def _ihc_post_pre_rms_norm_stage2(
         gates = tl.zeros((8,), dtype=tl.float32)
         for block in tl.static_range(3):
             ptr = partial_row + block * 8 * PARTIAL_STRIDE
-            offsets = tl.arange(0, 8)[:, None] * PARTIAL_STRIDE + 1 + tl.arange(0, 8)[None, :]
+            offsets = tl.arange(0, 8)[:, None] * PARTIAL_STRIDE + tl.arange(0, 8)[None, :]
             values = tl.load(ptr + offsets)
             seq = tl.trans(tl.reshape(values, (2, 2, 2, 8)), 3, 2, 1, 0)
             a, b = tl.split(seq)
@@ -112,17 +110,16 @@ def _ihc_post_pre_rms_norm_stage2(
             g6, g7 = tl.split(bb)
             gates = gates + g0 + g1 + g2 + g3 + g4 + g5 + g6 + g7
             for i in tl.static_range(8):
-                sum_squares += tl.load(ptr + i * PARTIAL_STRIDE)
+                sum_squares += tl.load(ptr + i * PARTIAL_STRIDE + 8)
         pre_mix, post_mix = tl.split(tl.trans(tl.reshape(gates, (2, 4))))
     else:
         sum_squares = tl.zeros((), dtype=tl.float32)
-        pre_mix = tl.zeros((HC_POW2,), dtype=tl.float32)
-        post_mix = tl.zeros((HC_POW2,), dtype=tl.float32)
+        gates = tl.zeros((8,), dtype=tl.float32)
         for split_idx in tl.static_range(NUM_SPLITS):
             partial = partial_row + split_idx * PARTIAL_STRIDE
-            sum_squares += tl.load(partial)
-            pre_mix += tl.load(partial + 1 + hc_idx, mask=hc_mask, other=0.0)
-            post_mix += tl.load(partial + 1 + HC_POW2 + hc_idx, mask=hc_mask, other=0.0)
+            sum_squares += tl.load(partial + 8)
+            gates += tl.load(partial + tl.arange(0, 8))
+        pre_mix, post_mix = tl.split(tl.trans(tl.reshape(gates, (2, 4))))
 
     early = ()
     for block in tl.static_range(PRELOAD):
@@ -286,7 +283,7 @@ def triton_ihc_post_pre_rms_norm(
         HC_EPS=hc_eps,
         PRELOAD=preload,
         VECTOR=vector,
-        num_warps=warps,
+        num_warps=warps, max_memory_cluster_dwords=32,
         enable_fp_fusion=False,
     )
     return output, post, y

@@ -182,8 +182,17 @@ __global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos,int c
         for(int j=0;j<V/BLOCK;j++) dst[j*BLOCK+i]=y[slot*V+j*BLOCK+i];
     }
 }
-template<bool ADD> __global__ void reduce(Mail* me,const long* ids,const float* w,Vec* out,const Vec* shared){
-    int r=blockIdx.x/3, i=blockIdx.x%3*256+threadIdx.x;
+template<bool ADD> __global__ __launch_bounds__(768) void reduce(Mail* me,const long* ids,const float* w,Vec* out,const Vec* shared){
+    int r=blockIdx.x, i=threadIdx.x;
+    Vec term;
+    if constexpr(ADD) term=shared[r*V+i];
+    float weights[8];
+    bool valid[8];
+    #pragma unroll
+    for(int k=0;k<8;k++){
+        valid[k]=ids[r*8+k]>=0;
+        weights[k]=w[r*8+k];
+    }
     if(threadIdx.x<R) wait_for(me,threadIdx.x);
     __syncthreads();
     Vec values[8];
@@ -192,18 +201,16 @@ template<bool ADD> __global__ void reduce(Mail* me,const long* ids,const float* 
     float acc[8]={};
     #pragma unroll
     for(int k=0;k<8;k++){
-        int index=r*8+k;
-        if(ids[index]>=0){
+        if(valid[k]){
             Vec v=values[k];
             #pragma unroll
-            for(int j=0;j<8;j++) acc[j]=fmaf(float(v.x[j]),w[index],acc[j]);
+            for(int j=0;j<8;j++) acc[j]=fmaf(float(v.x[j]),weights[k],acc[j]);
         }
     }
     Vec result;
     #pragma unroll
     for(int j=0;j<8;j++) result.x[j]=__float2bfloat16(acc[j]);
     if constexpr(ADD){
-        Vec term=shared[r*V+i];
         #pragma unroll
         for(int j=0;j<8;j++)
             result.x[j]=__float2bfloat16(float(term.x[j])+float(result.x[j]));
@@ -226,7 +233,7 @@ extern "C" int gather_ep(Peers* peers,int rank,const Vec* y,const Route* pos,int
     return hipGetLastError();
 }
 extern "C" int finish(Peers* peers,int rank,int rows,const long* ids,const float* w,Vec* out,hipStream_t stream){
-    reduce<false><<<rows*3,256,0,stream>>>(peers->p[rank],ids,w,out,nullptr);
+    reduce<false><<<rows,768,0,stream>>>(peers->p[rank],ids,w,out,nullptr);
     return hipGetLastError();
 }
 
@@ -240,7 +247,7 @@ extern "C" int sample_timers(unsigned long long* dst,hipStream_t stream) {
 }
 
 extern "C" int finish_shared(Peers* peers,int rank,int rows,const long* ids,const float* w,Vec* out,const Vec* shared,hipStream_t stream){
-    reduce<true><<<rows*3,256,0,stream>>>(peers->p[rank],ids,w,out,shared);
+    reduce<true><<<rows,768,0,stream>>>(peers->p[rank],ids,w,out,shared);
     return hipGetLastError();
 }
 

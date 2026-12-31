@@ -55,8 +55,8 @@ def tuned_chain(x, *args, **kwargs):
         if rows in (30, 33, 36, 39, 42, 45):
             from .ihc4 import triton_ihc_post_pre_rms_norm as scheduled
             logger.info_once(f"HY4 scheduled iHC active {rows}")
-            return scheduled(x, *args, token_first=False, warps=4, stride=12,
-                             group=1, preload=3, vector=False)
+            return scheduled(x, *args, token_first=False, warps=4, stride=9,
+                             group=1, preload=3, vector=True)
         if rows == 27:
             from .ihc_prefetch import triton_ihc_post_pre_rms_norm as prefetch
             logger.info_once(f"HY4 iHC prefetch active {rows}")
