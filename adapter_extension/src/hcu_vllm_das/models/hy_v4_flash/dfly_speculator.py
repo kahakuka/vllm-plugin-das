@@ -81,12 +81,13 @@ class DFlyCudaGraphManager(CudaGraphManager):
     def __init__(self, config: VllmConfig, device: torch.device,
                  mode: CUDAGraphMode, decode_query_len: int):
         super().__init__(config, device, mode, decode_query_len)
+        self.wide_graphs = {}
         self.full_attention_states: dict[
             BatchExecutionDescriptor, tuple[dict[str, Any], dict[str, torch.Tensor]]
         ] = {}
 
     def release_graphs(self) -> None:
-        self.wide_graph = None
+        self.wide_graphs.clear()
         super().release_graphs()
         self.full_attention_states.clear()
 
@@ -470,7 +471,7 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
 
             from ...hy4_decode import ACTIVE, DP_SIZE
             wide = (
-                ACTIVE and batch == 13 and self.dp_size == DP_SIZE
+                ACTIVE and 9 <= batch <= 13 and self.dp_size == DP_SIZE
                 and desc.cg_mode == CUDAGraphMode.FULL
                 and not self.enable_adaptive_verification and self.draft_logits is None
             )
@@ -837,11 +838,11 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
             # buffers the graph reads.
             assert self.cudagraph_manager is not None
             self._refresh_full_graph_attention(descriptor, metadata, draft_slots)
-            wide_graph = getattr(self.cudagraph_manager, "wide_graph", None)
+            wide_graph = self.cudagraph_manager.wide_graphs.get(descriptor)
             if (wide_graph is not None and not dummy_run
                     and getattr(dp_sync_state, "hy4_full_draft", False)):
                 from vllm.model_executor.offloader.base import get_offloader
-                assert batch == padded_batch == 13 and num_speculative_tokens == 5
+                assert 9 <= batch == padded_batch <= 13 and num_speculative_tokens == 5
                 get_offloader().sync_prev_onload()
                 wide_graph.replay()
                 if not getattr(self, "_wide_logged", False):

@@ -486,7 +486,7 @@
 +                            ):
 +                                forward_fn.hy4_wide()
 +                                get_offloader().join_after_forward()
-+                            self.wide_graph = extra
++                            self.wide_graphs[desc] = extra
 --- a/vllm/v1/worker/gpu_worker.py
 +++ b/vllm/v1/worker/gpu_worker.py
 @@ -983,0 +984,7 @@
@@ -556,8 +556,8 @@
 +    hy4_full = (
 +        dp_size in (4, 8) and synced_uniform_token_count == 6
 +        and not skip_drafts and not should_skip_dp_coordination()
-+        and bool(torch.all(num_reqs_across_dp == 13))
-+        and bool(torch.all(num_tokens_across_dp == 78))
++        and 9 <= int(num_reqs_across_dp[0]) <= 13 and bool(torch.all(num_reqs_across_dp == num_reqs_across_dp[0]))
++        and bool(torch.all(num_tokens_across_dp == 6 * num_reqs_across_dp))
 +    )
 @@ -202,0 +211 @@
 +        hy4_full_draft=hy4_full,

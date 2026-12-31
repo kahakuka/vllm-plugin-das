@@ -246,36 +246,35 @@ extern "C" int finish_shared(Peers* peers,int rank,int rows,const long* ids,cons
 
 // The existing EP mailbox is idle between final-layer combine and the next
 // target forward. Use disjoint payload/received regions for the two phases.
-constexpr int DRAFT_M=13;
-__global__ void distribute_hidden(Peers peers,int rank,const Vec* x){
+__global__ void distribute_hidden(Peers peers,int rank,int batch,const Vec* x){
     int dst=2*(blockIdx.x%DP)+(rank%2), row=blockIdx.x/DP;
     Vec* y=reinterpret_cast<Vec*>(peers.p[dst]->payload);
     int j=row*V+threadIdx.x;
     #pragma unroll
-    for(int k=0;k<3;k++,j+=256) y[rank/2*DRAFT_M*V+j]=x[j];
+    for(int k=0;k<3;k++,j+=256) y[rank/2*batch*V+j]=x[j];
 }
-__global__ void read_hidden(Mail* me,int rank,Vec* y){
+__global__ void read_hidden(Mail* me,int rank,int batch,Vec* y){
     int j=blockIdx.x*V+threadIdx.x;
-    if(threadIdx.x<2) wait_for(me,2*(blockIdx.x/DRAFT_M)+threadIdx.x);
+    if(threadIdx.x<2) wait_for(me,2*(blockIdx.x/batch)+threadIdx.x);
     __syncthreads();
     auto* x=reinterpret_cast<const Vec*>(me->payload);
     #pragma unroll
     for(int k=0;k<3;k++,j+=256) y[j]=x[j];
 }
-__global__ void distribute_pair(Peers peers,int rank,const float* scores,const long* ids){
+__global__ void distribute_pair(Peers peers,int rank,int batch,const float* scores,const long* ids){
     int dst=blockIdx.x, i=threadIdx.x;
     auto* pairs=reinterpret_cast<float2*>(peers.p[dst]->received);
     int offset=rank%2*DP+rank/2;
-    if(i<DRAFT_M){
-        int j=dst/2*DRAFT_M+i;
+    if(i<batch){
+        int j=dst/2*batch+i;
         pairs[i*R+offset]=make_float2(scores[j],float(ids[j]+offset*(120832/R)));
     }
 }
-__global__ void read_pair(Mail* me,long* out){
+__global__ void read_pair(Mail* me,int batch,long* out){
     int i=threadIdx.x;
     if(i<R)wait_for(me,i);
     __syncthreads();
-    if(i<DRAFT_M){
+    if(i<batch){
         auto* p=reinterpret_cast<const float2*>(me->received)+i*R;
         float2 best=p[0];
         #pragma unroll
@@ -286,15 +285,15 @@ __global__ void read_pair(Mail* me,long* out){
         out[i]=long(best.y);
     }
 }
-extern "C" int wide_in(Peers* p,int rank,const Vec* x,Vec* y,hipStream_t s){
-    distribute_hidden<<<DP*DRAFT_M,256,0,s>>>(*p,rank,x);
+extern "C" int wide_in(Peers* p,int rank,int batch,const Vec* x,Vec* y,hipStream_t s){
+    distribute_hidden<<<DP*batch,256,0,s>>>(*p,rank,batch,x);
     notify_all<<<1,64,0,s>>>(*p,rank);
-    read_hidden<<<DP*DRAFT_M,256,0,s>>>(p->p[rank],rank,y);
+    read_hidden<<<DP*batch,256,0,s>>>(p->p[rank],rank,batch,y);
     return hipGetLastError();
 }
-extern "C" int wide_out(Peers* p,int rank,const float* scores,const long* ids,long* out,hipStream_t s){
-    distribute_pair<<<R,64,0,s>>>(*p,rank,scores,ids);
+extern "C" int wide_out(Peers* p,int rank,int batch,const float* scores,const long* ids,long* out,hipStream_t s){
+    distribute_pair<<<R,64,0,s>>>(*p,rank,batch,scores,ids);
     notify_all<<<1,64,0,s>>>(*p,rank);
-    read_pair<<<1,64,0,s>>>(p->p[rank],out);
+    read_pair<<<1,64,0,s>>>(p->p[rank],batch,out);
     return hipGetLastError();
 }

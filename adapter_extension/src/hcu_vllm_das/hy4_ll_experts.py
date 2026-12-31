@@ -142,7 +142,7 @@ def native_activation_ops(ops):
         if hint == 16 and out.shape[:2] in ((16, 768), (16, 864), (16, 960), (16, 1056), (LOCAL_EXPERTS, EP_SIZE * 78)):
             shape = (out.shape[2], a[0].shape[2])
             if shape in ((4096, 6144), (6144, 2048)):
-                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if out.shape[1]==960 or shape == (6144, 2048) else 8}
+                config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if out.shape[1] in (624, 960) or shape == (6144, 2048) else 8}
                 logger.info_once(f'HY4 K5 HIPC16 active {out.shape[:2]} {shape} {config}')
                 return ops.gemm_masked(a, b, out, counts, hint, config=config)
         # The measured schedules cover the 44-token TP2 decode graph.

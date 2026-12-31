@@ -39,7 +39,7 @@ def apply(a, w):
            and a.is_contiguous() and w.is_contiguous())
     if not use:
         return torch.mm(a, w.t(), out_dtype=torch.float32)
-    if m == 78:
+    if m in (66, 78):
         y = project(a,w,*[128, 128, 128, 4, 1],**{'misched_regpressure': False})
     elif m == 72:
         y = project(a, w, 128, 128, 128, 4, 1)
