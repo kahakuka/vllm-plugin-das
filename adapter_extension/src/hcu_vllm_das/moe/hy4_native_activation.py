@@ -77,8 +77,10 @@ def quantize(value, counts, *, limit):
     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)
     if ACTIVE and capacity in (EP_SIZE * 78, EP_SIZE * 90):
-        _balanced_quantize[(256,)](value, output, scale, counts, capacity, counts.stride(0),
-                                         256, 1, 1, experts, num_warps=4, enable_fp_fusion=False)
+        blocks = 256 if capacity == EP_SIZE * 78 else (320 if EP_SIZE == 8 else 384)
+        method = 0 if EP_SIZE == 8 else 1
+        _balanced_quantize[(blocks,)](value, output, scale, counts, capacity, counts.stride(0),
+                                      blocks, 1, method, experts, num_warps=4, enable_fp_fusion=False)
     elif capacity:
         grid = (48, experts) if ACTIVE else (experts, 128)
         _quantize[grid](value, output, scale, counts, capacity, counts.stride(0),
