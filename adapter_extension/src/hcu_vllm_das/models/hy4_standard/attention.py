@@ -193,7 +193,11 @@ class HYV4SnapshotIndexer(_STOCK_INDEXER):
         assert q.dtype == k.dtype == cache.dtype == torch.bfloat16
         assert q.stride() in ((4096, 128, 1), (12288, 128, 1)) and k.is_contiguous() and kw.shape == (rows, 160)
         assert kw.stride(1) == 1 and cache.shape[1:] == (64,) and cache.is_contiguous()
-        result = run(q, k, kw[:, 128:], positions, cache, group)
+        if rows in (72, 78, 84, 90) and kw.stride(0) == 160:
+            from ...index_rotate import fused
+            result = fused(q, k, kw[:, 128:], positions, cache, 8, 4)
+        else:
+            result = run(q, k, kw[:, 128:], positions, cache, group)
         if rows not in verified:
             ref = original(hidden_states, x, positions, rotary_emb)[1:]
             if not all(a.dtype == b.dtype and a.shape == b.shape and

@@ -25,5 +25,9 @@ def quant(x, g, warps):
     assert x.is_contiguous() and g.stride(1) == 1
     q = torch.empty_like(x, dtype=torch.int8)
     s = torch.empty((x.shape[0], 1), dtype=torch.float32, device=x.device)
-    _quant[(x.shape[0],)](x, g, q, s, g.stride(0), num_warps=warps, num_stages=1)
+    if warps == 8 and x.shape[0] in (72, 78, 84, 90):
+        _quant[(x.shape[0],)](x, g, q, s, g.stride(0), num_warps=8, num_stages=1,
+                              schedule_hint="memory-bound-attention", misched_regpressure=False)
+    else:
+        _quant[(x.shape[0],)](x, g, q, s, g.stride(0), num_warps=warps, num_stages=1)
     return q, s

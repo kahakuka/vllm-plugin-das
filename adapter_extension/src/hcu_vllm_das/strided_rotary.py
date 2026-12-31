@@ -41,5 +41,9 @@ def _rotate(Q,K,P,C,QS:tl.constexpr,KS:tl.constexpr,PS:tl.constexpr,PT:tl.conste
 
 
 def rotate(q,k,p,cache,neox,g):
+    # Preserve two query heads per wave for the interleaved BF16 rotation.
+    warps = 1
+    if g == 2 and not neox and q.size(0) in (72, 78, 84, 90):
+        g, warps = 8, 4
     _rotate[(q.size(0),32//g+1)](q,k,p,cache,q.stride(0),k.stride(0),
-                                  *p.stride(),neox,g,num_warps=1)
+                                  *p.stride(),neox,g,num_warps=warps)
