@@ -96,7 +96,7 @@ class PeerGroup:
             query=self.exchange(q)
         if out is None:
             out=q.new_empty((rows*2,32,512))
-        assert out.is_contiguous() and out.shape==(rows*2,32,512) and rows==39
+        assert out.is_contiguous() and out.shape==(rows*2,32,512) and rows in (27,30,33,36,39)
         remote=_Mailbox(self.peers[1-self.rank])
         m,l=fused(query,kv,ids[sl],scale,sink,None if counts is None else counts.view(-1)[sl],
                   out,remote,self.rank)
@@ -178,7 +178,7 @@ def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.con
     v = tl.load(V + i[:, None] * 512 + cols[None, :]).to(tl.float32)
     y = tl.sum(tl.where(w[:, None] > 0, v * w[:, None], 0.), 0)
     base = (row * 32 + head % 32) * 512
-    dest = tl.where(head // 32 == RANK, O + RANK * 39 * 32 * 512, Remote)
+    dest = tl.where(head // 32 == RANK, O + RANK * tl.num_programs(1) * 32 * 512, Remote)
     tl.store(dest + base + cols, tl.where(z > 0, y / z, 0.))
 
 

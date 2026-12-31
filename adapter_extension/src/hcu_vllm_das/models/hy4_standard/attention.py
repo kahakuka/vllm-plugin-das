@@ -367,7 +367,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             self.indexer.topk_snapshot = value
 
     def quantize_tp_shard(self, x, rows):
-        if ((not self.skip_topk and rows != 78) or not hasattr(self, "_joined_qkv")
+        if ((not self.skip_topk and rows not in (54, 60, 66, 72, 78)) or not hasattr(self, "_joined_qkv")
                 or not self.gated_mla or self.use_hpc_gated_mla
                 or rows not in (48,54,60,66,72,78) or x.shape != (rows//2,6144)
                 or x.dtype != torch.bfloat16 or not x.is_contiguous()):
@@ -492,7 +492,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             else:
                 q_c = self.q_a_layernorm(q_c)
                 q_in = q_c
-            if (rows == 78 and index_quant is not None and self.indexer is not None
+            if (rows in (54, 60, 66, 72, 78) and index_quant is not None and self.indexer is not None
                     and self.is_sparse and not self.skip_topk and llama_4_scaling is None
                     and BreakableCUDAGraphCapture.current() is None):
                 from ...twin_qb import joined
@@ -555,7 +555,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
         if BreakableCUDAGraphCapture.current() is None:
             pre = None
             if self.indexer is not None and self.is_sparse and not self.skip_topk:
-                if rows == 78 and self.mla_attn.impl.dcp_world_size == 1:
+                if rows in (54, 60, 66, 72, 78) and self.mla_attn.impl.dcp_world_size == 1:
                     from vllm.distributed import get_tp_group
                     peer = getattr(get_tp_group(), "_hy4_heads", None)
                     if peer is not None:

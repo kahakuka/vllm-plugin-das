@@ -5,7 +5,7 @@ This module has no framework imports: selection does not initialize a device,
 register a model, or turn an unrelated text/Flash/draft config into a VL model.
 """
 
-from hcu_vllm_das.hy4_decode import ACTIVE
+from hcu_vllm_das.hy4_decode import ACTIVE, DP_SIZE
 DIRECT_MOONCAKE_MODULE = "hcu_vllm_das.hy4_pcp_mooncake"
 
 
@@ -44,7 +44,7 @@ def validate_standard_pd_parallel(parallel, *, kv_role, enforce_eager,
         "pipeline_parallel_size": 1,
         "decode_context_parallel_size": 1,
         "prefill_context_parallel_size": 16 if producer else 1,
-        "data_parallel_size": 1 if producer else (8 if ACTIVE else 16),
+        "data_parallel_size": 1 if producer else (DP_SIZE if ACTIVE else 16),
     }
     backends = (
         ("deepep_high_throughput",)

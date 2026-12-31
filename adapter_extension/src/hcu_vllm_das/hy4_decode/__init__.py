@@ -14,6 +14,16 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 ACTIVE = False
 LIBRARY_DIR = None
+DP_SIZE = int(os.environ.get("_HCU_HY4_DP", "8"))
+EP_SIZE = 2 * DP_SIZE
+LOCAL_EXPERTS = 256 // EP_SIZE
+
+# vLLM 0.33 DTK build 261207 adds one line before the worker hook.
+_WORKER = "vllm/v1/worker/gpu_worker.py"
+_WORKER_261207 = (
+    "b0eda2b153dfec481720e57df2bdb5fea6b4fe7ea3319351fb8da41fa224d86c",
+    "ed256b852c58c238a0c91d170a54dcb687caa7479f86fbde717a0153abe9734c",
+)
 
 
 @cache
@@ -46,13 +56,16 @@ def _prepare(directory, manifest):
         _verify(source / name, before)
         (directory / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, directory / name)
-    subprocess.run(["patch", "--batch", "--silent", "--fuzz=0", "-p1",
-                    "-i", str(ROOT / "core.patch")], cwd=directory, check=True)
+    patch = (ROOT / "core.patch").read_bytes()
+    if manifest[_WORKER] == _WORKER_261207:
+        patch = patch.replace(b"@@ -994,0 +1010,6", b"@@ -995,0 +1011,6")
+    subprocess.run(["patch", "--batch", "--silent", "--fuzz=0", "-p1"],
+                   input=patch, cwd=directory, check=True)
     for name, (_, after) in manifest.items():
         _verify(directory / name, after)
     for kernel in ("pair_rms", "peer36", "tp_row", "tp_index", "tp_scatter", "tp_heads"):
         subprocess.run(["hipcc", "-std=c++17", "-O3", "--offload-arch=gfx938",
-                        "-fPIC", "-shared", "-x", "hip", str(ROOT / f"{kernel}.hip"),
+                        f"-DHY4_EP_SIZE={EP_SIZE}", "-fPIC", "-shared", "-x", "hip", str(ROOT / f"{kernel}.hip"),
                         "-o", str(directory / f"lib{kernel}.so")], check=True)
     import hcu_adapter
 
@@ -66,6 +79,9 @@ def _prepare(directory, manifest):
 def install(inherited):
     global ACTIVE, LIBRARY_DIR, _lifetime
     manifest = json.loads((ROOT / "core.json").read_text())
+    source = Path(importlib.util.find_spec("vllm").origin).parent.parent
+    if hashlib.sha256((source / _WORKER).read_bytes()).hexdigest() == _WORKER_261207[0]:
+        manifest[_WORKER] = _WORKER_261207
     if not inherited:
         _lifetime = tempfile.TemporaryDirectory(prefix="hy4-decode-")
         directory = Path(_lifetime.name)

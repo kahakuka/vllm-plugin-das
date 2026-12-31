@@ -83,9 +83,9 @@ def sparse_entry(fallback):
             if q.shape[0] in (48, 54, 60, 66, 72, 78):
                 d = 128
                 init_logger(f'vllm.{__name__}').info_once('HY4 K5 D576 width128 active')
-            if (q.shape[0] == 78 and q.is_contiguous()
+            if (q.shape[0] in (54, 60, 66, 72, 78) and q.is_contiguous()
                     and (attn_sink is None or attn_sink.shape == (32,) and attn_sink.is_contiguous())
-                    and indices.shape == (78,1,2048) and counts is not None
+                    and indices.shape == (q.shape[0],1,2048) and counts is not None
                     and (out is None or out.dtype == q.dtype and out.device == q.device)):
                 from vllm.distributed import get_tp_group
                 tp = get_tp_group()
@@ -97,18 +97,19 @@ def sparse_entry(fallback):
                     peer.sinks = {}
                     tp._hy4_heads = peer
                 if peer is not None:
-                    if attn_sink not in peer.sinks and not capturing:
+                    key = (attn_sink, q.shape[0])
+                    if key not in peer.sinks and not capturing:
                         full = None if attn_sink is None else tp.all_gather(attn_sink, dim=0)
                         reference = fused(q, kv, indices, sm_scale, attn_sink, n, d, 2, reuse, None, counts)
                         test = peer.run(q, kv, indices, sm_scale, counts, sink=full)
                         if not all(x.equal(y) for x, y in zip(test, reference)):
                             raise RuntimeError("HY4 TP2 heads verification failed")
-                        peer.sinks[attn_sink] = full
-                        init_logger(f'vllm.{__name__}').info_once("HY4 TP2 heads 78 verified tp_heads 8")
-                    if attn_sink in peer.sinks:
+                        peer.sinks[key] = full
+                        init_logger(f'vllm.{__name__}').info_once(f"HY4 TP2 heads {q.shape[0]} verified tp_heads 8")
+                    if key in peer.sinks:
                         if capturing:
                             init_logger(f'vllm.{__name__}').info_once(f"HY4 TP2 graph sink={attn_sink is not None}")
-                        return peer.run(q, kv, indices, sm_scale, counts, out, peer.sinks[attn_sink])
+                        return peer.run(q, kv, indices, sm_scale, counts, out, peer.sinks[key])
             return fused(q, kv, indices, sm_scale, attn_sink, n, d, 2, reuse, out, counts)
         if (not ACTIVE and not selected.get()) or d_v != 512 or not resident_geometry(q, kv, indices):
             return fallback(q, kv, indices, sm_scale, d_v, attn_sink, topk_length, out)

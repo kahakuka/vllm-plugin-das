@@ -6,7 +6,7 @@ The Adapter owns the activation kernel. This policy changes only an owned
 expert instance; Core still owns DP agreement and its CPU expected-M estimate.
 Restart the service when changing this policy.
 """
-from hcu_vllm_das.hy4_decode import ACTIVE
+from hcu_vllm_das.hy4_decode import ACTIVE, DP_SIZE, EP_SIZE, LOCAL_EXPERTS
 from copy import copy
 import math
 
@@ -46,17 +46,17 @@ def _supported(cfg, moe, quant, prepare):
         and cfg.compilation_config.cudagraph_mode == CUDAGraphMode.FULL
         and (p.tensor_parallel_size, p.pipeline_parallel_size,
              p.prefill_context_parallel_size, p.decode_context_parallel_size,
-             p.data_parallel_size) == ((2, 1, 1, 1, 8) if ACTIVE else (1, 1, 1, 1, 16))
+             p.data_parallel_size) == ((2, 1, 1, 1, DP_SIZE) if ACTIVE else (1, 1, 1, 1, 16))
         and p.enable_expert_parallel and not p.enable_eplb and not p.enable_elastic_ep
-        and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size) == (1, 8 if ACTIVE else 16, 1, 16)
+        and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size) == (1, DP_SIZE if ACTIVE else 16, 1, EP_SIZE)
         and actual.use_ep and actual.all2all_backend == 'deepep_low_latency'
         and (moe.num_experts, moe.num_logical_experts, moe.num_local_experts,
              moe.experts_per_token, moe.hidden_dim,
-             moe.intermediate_size_per_partition) == (256, 256, 16, 8, 6144, 2048)
+             moe.intermediate_size_per_partition) == (256, 256, LOCAL_EXPERTS, 8, 6144, 2048)
         and moe.in_dtype == torch.bfloat16 and moe.activation == MoEActivation.SILU
         and not moe.has_bias and not moe.is_lora_enabled
         and not moe.apply_router_weight_on_input
-        and prepare.max_num_tokens_per_rank() == 32 and prepare.num_dispatchers() == 16
+        and prepare.max_num_tokens_per_rank() == 32 and prepare.num_dispatchers() == EP_SIZE
         and type(limit) in (int, float) and math.isfinite(limit) and limit > 0
         and _device_arch() == 'gfx938')
 
@@ -105,17 +105,17 @@ def _standard_target_supported(cfg, moe, quant, prepare):
     return (
         cfg.model_config.dtype == torch.bfloat16
         and (actual.tp_size, actual.dp_size, actual.pcp_size, actual.ep_size)
-        == (1, 8 if ACTIVE else 16, 1, 16)
+        == (1, DP_SIZE if ACTIVE else 16, 1, EP_SIZE)
         and actual.use_ep and actual.all2all_backend == 'deepep_low_latency'
         and (moe.num_experts, moe.num_logical_experts, moe.num_local_experts,
              moe.experts_per_token, moe.hidden_dim,
-             moe.intermediate_size_per_partition) == (256, 256, 16, 8, 6144, 2048)
+             moe.intermediate_size_per_partition) == (256, 256, LOCAL_EXPERTS, 8, 6144, 2048)
         and moe.in_dtype == torch.bfloat16 and moe.activation == MoEActivation.SILU
         and not moe.has_bias and not moe.is_lora_enabled
         and not moe.apply_router_weight_on_input
         and type(capacity) is int and capacity > 0
         and capacity == cfg.scheduler_config.max_num_batched_tokens
-        and prepare.num_dispatchers() == 16
+        and prepare.num_dispatchers() == EP_SIZE
         and type(limit) in (int, float) and math.isfinite(limit) and limit > 0
         and _device_arch() == 'gfx938'
     )
@@ -133,13 +133,13 @@ def native_activation_ops(ops):
             value, limit=limit, mask_m=mask_m, expect_m=min(expect_m, 128))
 
     def masked(a, b, out, counts, hint):
-        if hint == 32 and out.shape[:2] == (16, 1248):
+        if hint == 32 and out.shape[:2] == (LOCAL_EXPERTS, EP_SIZE * 78):
             shape = (out.shape[2], a[0].shape[2])
             if shape in ((4096, 6144), (6144, 2048)):
                 config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6}
                 logger.info_once(f'HY4 K5 HIPC78 active {shape} {config}')
                 return ops.gemm_masked(a, b, out, counts, hint, config=config)
-        if hint == 16 and out.shape[:2] in ((16, 768), (16, 864), (16, 960), (16, 1056), (16, 1248)):
+        if hint == 16 and out.shape[:2] in ((16, 768), (16, 864), (16, 960), (16, 1056), (LOCAL_EXPERTS, EP_SIZE * 78)):
             shape = (out.shape[2], a[0].shape[2])
             if shape in ((4096, 6144), (6144, 2048)):
                 config = {'MODE': 1322, 'PERSISTENT_MULTIPLIER': 6 if out.shape[1]==960 or shape == (6144, 2048) else 8}
@@ -183,7 +183,7 @@ def make_ll_experts(moe, quant, weights, ops, prepare):
             buf = prepare.buffer
             if not hasattr(buf, 'hy4_peer'):
                 buf.hy4_peer = PeerGroup(buf.group)
-                logger.info_once(f'HY4 EP16 IPC peer36 enabled cap={capacity}')
+                logger.info_once(f'HY4 EP{EP_SIZE} IPC peer36 enabled cap={capacity}')
             prepare.hy4_peer = buf.hy4_peer
         logger.info_once(f'Standard HY4 LL native expected-M floor{16 if ACTIVE else 64}, '
                          f'native activation persistent{48 if ACTIVE else 128} at clamp10, hint128 otherwise; '

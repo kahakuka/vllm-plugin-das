@@ -101,20 +101,20 @@
 +        assert match is not None, prefix
 +        layer_idx = int(match[1])
 +        manager = expert_map_manager
-+        assert manager.ep_size == 16 and manager.local_num_experts == 16
++        assert manager.ep_size in (8, 16) and manager.ep_size * manager.local_num_experts == 256
 +        assert not vllm_config.parallel_config.enable_ep_weight_filter
 +        assert manager.expert_mask is None and 1 <= layer_idx <= 77
 +        order = expert_order(layer_idx)
 +        assert sorted(order) == list(range(256))
 +        physical = torch.tensor(order, dtype=torch.long, device=manager.expert_map.device)
 +        logical = physical.argsort()
-+        start = 16 * manager.ep_rank
-+        local = physical[start:start+16]
++        start = manager.local_num_experts * manager.ep_rank
++        local = physical[start:start+manager.local_num_experts]
 +        manager.expert_map.fill_(-1)
-+        manager.expert_map[local] = torch.arange(16, device=local.device, dtype=manager.expert_map.dtype)
++        manager.expert_map[local] = torch.arange(manager.local_num_experts, device=local.device, dtype=manager.expert_map.dtype)
 +        manager.hy4_slots = torch.cat([logical, logical.new_full((1,), -1)])
 +        if layer_idx == 1:
-+            print("HY4 placement loaded", prefix, manager.ep_rank, order[start:start+16], flush=True)
++            print("HY4 placement loaded", prefix, manager.ep_rank, order[start:start+manager.local_num_experts], flush=True)
 +
 --- a/vllm/model_executor/layers/fused_moe/modular_kernel.py
 +++ b/vllm/model_executor/layers/fused_moe/modular_kernel.py
@@ -135,7 +135,7 @@
 +                            and hasattr(hook, "add_shared")
 +                            and shared_experts._split_checked
 +                            and shared_experts._output[0] is not None
-+                            and output.shape == (39, 6144)):
++                            and output.shape in ((27, 6144), (30, 6144), (33, 6144), (36, 6144), (39, 6144))):
 +                        shared = shared_experts._output[0]
 +                        assert not shared_experts._ep_added
 +                        if torch.cuda.is_current_stream_capturing():
@@ -554,7 +554,7 @@
 @@ -198,0 +200,7 @@
 +    # Use the existing cross-rank vote, before it is overwritten by padding.
 +    hy4_full = (
-+        dp_size == 8 and synced_uniform_token_count == 6
++        dp_size in (4, 8) and synced_uniform_token_count == 6
 +        and not skip_drafts and not should_skip_dp_coordination()
 +        and bool(torch.all(num_reqs_across_dp == 13))
 +        and bool(torch.all(num_tokens_across_dp == 78))

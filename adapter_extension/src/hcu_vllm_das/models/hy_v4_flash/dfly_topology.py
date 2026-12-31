@@ -5,7 +5,7 @@ Target DP coordination and expert collectives remain Core runner / CT owned.
 The dense TP1 draft has no EP/DP collective and uses only its local target KV.
 """
 
-from hcu_vllm_das.hy4_decode import ACTIVE
+from hcu_vllm_das.hy4_decode import ACTIVE, DP_SIZE
 from copy import copy
 
 
@@ -33,7 +33,7 @@ def validate_standard_hy4_parallel(parallel, *, enforce_eager, allow_pcp_produce
         return
     if (
         type(dp) is not int
-        or dp != (8 if ACTIVE else 16)
+        or dp != (DP_SIZE if ACTIVE else 16)
         or parallel.tensor_parallel_size != (2 if ACTIVE else 1)
         or not parallel.enable_expert_parallel
         or not 0 <= parallel.data_parallel_rank < dp
@@ -69,7 +69,7 @@ def validate_rank_local_dfly_step(dp_size, dp_rank, state, *, local_reqs, dummy_
     if dp_size == 1 or dummy_run:
         return
     if (
-        dp_size != (8 if ACTIVE else 16)
+        dp_size != (DP_SIZE if ACTIVE else 16)
         or state is None
         or (state.eager is not True
             and not (allow_graph_target and state.eager is False))

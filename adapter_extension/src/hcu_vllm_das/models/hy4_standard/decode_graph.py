@@ -4,7 +4,7 @@
 Core owns capture, dispatch and target DP consensus. This policy does not
 change buffers, attention, routing or a producer's eager execution policy.
 """
-from hcu_vllm_das.hy4_decode import ACTIVE
+from hcu_vllm_das.hy4_decode import ACTIVE, DP_SIZE
 from ...environment import _flag
 
 
@@ -33,7 +33,7 @@ def requested(model, parallel):
     expected = {
         "tensor_parallel_size": 2 if ACTIVE else 1, "pipeline_parallel_size": 1,
         "prefill_context_parallel_size": 1, "decode_context_parallel_size": 1,
-        "data_parallel_size": 8 if ACTIVE else 16,
+        "data_parallel_size": DP_SIZE if ACTIVE else 16,
     }
     return (
         all(type(getattr(parallel, name, None)) is int

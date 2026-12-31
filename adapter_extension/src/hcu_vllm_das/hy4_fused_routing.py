@@ -5,7 +5,7 @@
 Core retains select_experts, capture callbacks, EPLB mapping, index dtype,
 padding masks and the actual operator. Restart when changing this policy.
 """
-from hcu_vllm_das.hy4_decode import ACTIVE
+from hcu_vllm_das.hy4_decode import ACTIVE, DP_SIZE, EP_SIZE
 import math
 from types import MethodType
 
@@ -39,7 +39,7 @@ def _supported_config(cfg):
         and cfg.use_v2_model_runner and cfg.compilation_config.mode==0
         and (hf.hidden_size,hf.n_routed_experts,hf.num_experts_per_tok)==(6144,256,8)
         and (p.tensor_parallel_size,p.pipeline_parallel_size,p.prefill_context_parallel_size,
-             p.decode_context_parallel_size,p.data_parallel_size)==((2,1,1,1,8) if ACTIVE else (1,1,1,1,16))
+             p.decode_context_parallel_size,p.data_parallel_size)==((2,1,1,1,DP_SIZE) if ACTIVE else (1,1,1,1,16))
         and p.enable_expert_parallel and not p.enable_eplb and not p.enable_elastic_ep
         and not getattr(p,'enable_dbo',False) and getattr(p,'ubatch_size',0) in (0,1)
         and not envs.VLLM_BATCH_INVARIANT and not rocm_aiter_ops.is_fused_moe_enabled()
@@ -123,7 +123,7 @@ def attach(model,cfg):
             continue
         parallel=runner.moe_config.moe_parallel_config
         if (parallel.all2all_backend!='deepep_low_latency'
-                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,8 if ACTIVE else 16,1,16)
+                or (parallel.tp_size,parallel.dp_size,parallel.pcp_size,parallel.ep_size)!=(1,DP_SIZE if ACTIVE else 16,1,EP_SIZE)
                 or not _routing_contract(router)
                 or router._compute_routing.__func__ is not GroupedTopKRouter._compute_routing):
             continue
@@ -135,5 +135,5 @@ def attach(model,cfg):
     if ACTIVE and attached not in (0, 77):
         raise RuntimeError(f"Expected 77 HY4 routers, got {attached}")
     if attached:
-        logger.info_once('HY4 native fused sigmoid routing enabled for EP16 LL')
+        logger.info_once('HY4 native fused sigmoid routing enabled for LL')
     return model

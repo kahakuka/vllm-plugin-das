@@ -468,9 +468,9 @@ class HYV4DFlySpeculator(DraftModelSpeculator):
                 # captures forward(NONE). NONE is not evidence of eager mode.
                 manager.full_attention_states[desc] = (metadata, slots)
 
-            from ...hy4_decode import ACTIVE
+            from ...hy4_decode import ACTIVE, DP_SIZE
             wide = (
-                ACTIVE and batch == 13 and self.dp_size == 8
+                ACTIVE and batch == 13 and self.dp_size == DP_SIZE
                 and desc.cg_mode == CUDAGraphMode.FULL
                 and not self.enable_adaptive_verification and self.draft_logits is None
             )

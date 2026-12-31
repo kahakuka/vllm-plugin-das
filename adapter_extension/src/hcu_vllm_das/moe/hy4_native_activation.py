@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Persistent HY4 masked activation with the native two BF16 boundaries."""
-from hcu_vllm_das.hy4_decode import ACTIVE
+from hcu_vllm_das.hy4_decode import ACTIVE, EP_SIZE, LOCAL_EXPERTS
 import torch
 from vllm.triton_utils import tl, triton
 
@@ -35,9 +35,9 @@ def _quantize(X, Q, S, COUNTS, T: tl.constexpr, COUNT_STRIDE: tl.constexpr,
 
 @triton.jit
 def _balanced_quantize(X, Q, S, COUNTS, T: tl.constexpr, STRIDE: tl.constexpr,
-                       N: tl.constexpr, STRIPE: tl.constexpr, METHOD: tl.constexpr):
+                       N: tl.constexpr, STRIPE: tl.constexpr, METHOD: tl.constexpr, EXPERTS: tl.constexpr):
     pid = tl.program_id(0)
-    experts = tl.arange(0, 16)
+    experts = tl.arange(0, EXPERTS)
     counts = tl.load(COUNTS + experts * STRIDE)
     if METHOD == 0:
         ends = tl.cumsum(counts, axis=0)
@@ -66,19 +66,19 @@ def _balanced_quantize(X, Q, S, COUNTS, T: tl.constexpr, STRIDE: tl.constexpr,
 
 def quantize(value, counts, *, limit):
     """Counts are GPU-owned; callers guarantee each count lies in [0, T]."""
-    if (value.ndim != 3 or value.shape[0] != 16 or value.shape[2] != 4096
+    if (value.ndim != 3 or value.shape[0] != LOCAL_EXPERTS or value.shape[2] != 4096
             or value.dtype != torch.bfloat16 or not value.is_cuda
             or not value.is_contiguous() or limit != 10.):
-        raise ValueError('HY4 native activation requires HIP BF16 [16,T,4096], clamp10')
-    if (counts.shape != (16,) or counts.dtype != torch.int32
+        raise ValueError('HY4 native activation requires HIP BF16 [E,T,4096], clamp10')
+    if (counts.shape != (LOCAL_EXPERTS,) or counts.dtype != torch.int32
             or counts.device != value.device):
-        raise ValueError('HY4 native activation requires 16 device INT32 counts')
+        raise ValueError('HY4 native activation requires per-expert device INT32 counts')
     experts, capacity, _ = value.shape
     output = torch.empty((experts, capacity, 2048), device=value.device, dtype=torch.int8)
     scale = torch.empty((experts, capacity, 1), device=value.device, dtype=torch.float32)
-    if ACTIVE and capacity == 1248:
+    if ACTIVE and capacity == EP_SIZE * 78:
         _balanced_quantize[(256,)](value, output, scale, counts, capacity, counts.stride(0),
-                                         256, 1, 1, num_warps=4, enable_fp_fusion=False)
+                                         256, 1, 1, experts, num_warps=4, enable_fp_fusion=False)
     elif capacity:
         grid = (48, experts) if ACTIVE else (experts, 128)
         _quantize[grid](value, output, scale, counts, capacity, counts.stride(0),

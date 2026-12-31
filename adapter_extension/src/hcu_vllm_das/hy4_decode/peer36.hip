@@ -1,4 +1,4 @@
-// Standalone TP2/EP16 mailbox transport probe, 6144 BF16 elements and eight routes.
+// Standalone TP2/EP mailbox transport probe, 6144 BF16 elements and eight routes.
 #include <hip/hip_runtime.h>
 #include <hip/hip_bf16.h>
 #include <hipcub/hipcub.hpp>
@@ -7,7 +7,7 @@ using B=__hip_bfloat16;
 struct alignas(16) Vec { B x[8]; };
 struct alignas(8) Code { signed char x[8]; };
 struct alignas(16) Route { int e[8]; };
-constexpr int R=16, T=78, V=768;
+constexpr int R=HY4_EP_SIZE, E=256/R, DP=R/2, T=78, V=768;
 struct Mail {
     unsigned int signals[R], step;
     int active[R];
@@ -58,7 +58,7 @@ __device__ void wait_for(Mail* me,int j){
 __global__ void send(Peers peers,int rank,int rows,const Vec* x,const long* ids,const long* slots,int* counts,Code* local,float* shared_scale){
     int i=threadIdx.x;
     if(blockIdx.x<R){
-        if(blockIdx.x==0 && i<R) counts[i]=0;
+        if(blockIdx.x==0 && i<E) counts[i]=0;
         Mail* dest=peers.p[blockIdx.x];
         if(!i) dest->active[rank]=rows;
         for(int j=i;j<rows*8;j+=blockDim.x)
@@ -69,7 +69,7 @@ __global__ void send(Peers peers,int rank,int rows,const Vec* x,const long* ids,
     __shared__ int target_rank[8];
     if(i<8){
         long e=ids[r*8+i];
-        target_rank[i]=e<0 ? -1 : (int)slots[e]>>4;
+        target_rank[i]=e<0 ? -1 : (int)slots[e]>>(R==8 ? 5 : 4);
     }
     __shared__ uint4 packets[384];
     Vec data[3];
@@ -142,8 +142,8 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
         int r=src*T+row;
         int idx=-1;
         if(i<8){
-            int e=me->route[r].e[i]-rank*16;
-            if(e>=0 && e<16){
+            int e=me->route[r].e[i]-rank*E;
+            if(e>=0 && e<E){
                 int j=atomicAdd(counts+e,1); if((unsigned)j>=cap)__builtin_trap(); idx=e*cap+j;
                 scale[idx]=me->scale[r];
             }
@@ -158,7 +158,7 @@ __global__ void unpack(Mail* me,int rank,int cap,Code* q,float* scale,int* count
         while(mask){
             int k=__ffs(mask)-1;
             int slot=__shfl(idx,k,64);
-            if((unsigned)slot>=R*cap) __builtin_trap();
+            if((unsigned)slot>=E*cap) __builtin_trap();
             auto* dst=reinterpret_cast<uint4*>(q+slot*V);
             #pragma unroll
             for(int j=0;j<6;j++) dst[64*j+i]=packet[j];
@@ -177,7 +177,7 @@ __global__ void combine(Peers peers,int rank,const Vec* y,const Route* pos,int c
         while(mask){
             int k=__ffs(mask)-1;
             int slot=__shfl(idx,k,64);
-            if((unsigned)slot>=R*cap) __builtin_trap();
+            if((unsigned)slot>=E*cap) __builtin_trap();
             auto* dst=peers.p[r/T]->received[(r%T)*8+k];
             #pragma unroll
             for(int j=0;j<3;j++) dst[256*j+i]=y[slot*V+256*j+i];
@@ -244,11 +244,11 @@ extern "C" int finish_shared(Peers* peers,int rank,int rows,const long* ids,cons
     return hipGetLastError();
 }
 
-// The existing EP16 mailbox is idle between final-layer combine and the next
+// The existing EP mailbox is idle between final-layer combine and the next
 // target forward. Use disjoint payload/received regions for the two phases.
 constexpr int DRAFT_M=13;
 __global__ void distribute_hidden(Peers peers,int rank,const Vec* x){
-    int dst=2*(blockIdx.x%8)+(rank%2), row=blockIdx.x/8;
+    int dst=2*(blockIdx.x%DP)+(rank%2), row=blockIdx.x/DP;
     Vec* y=reinterpret_cast<Vec*>(peers.p[dst]->payload);
     int j=row*V+threadIdx.x;
     #pragma unroll
@@ -265,10 +265,10 @@ __global__ void read_hidden(Mail* me,int rank,Vec* y){
 __global__ void distribute_pair(Peers peers,int rank,const float* scores,const long* ids){
     int dst=blockIdx.x, i=threadIdx.x;
     auto* pairs=reinterpret_cast<float2*>(peers.p[dst]->received);
-    int offset=rank%2*8+rank/2;
+    int offset=rank%2*DP+rank/2;
     if(i<DRAFT_M){
         int j=dst/2*DRAFT_M+i;
-        pairs[i*R+offset]=make_float2(scores[j],float(ids[j]+offset*7552));
+        pairs[i*R+offset]=make_float2(scores[j],float(ids[j]+offset*(120832/R)));
     }
 }
 __global__ void read_pair(Mail* me,long* out){
@@ -287,9 +287,9 @@ __global__ void read_pair(Mail* me,long* out){
     }
 }
 extern "C" int wide_in(Peers* p,int rank,const Vec* x,Vec* y,hipStream_t s){
-    distribute_hidden<<<8*DRAFT_M,256,0,s>>>(*p,rank,x);
+    distribute_hidden<<<DP*DRAFT_M,256,0,s>>>(*p,rank,x);
     notify_all<<<1,64,0,s>>>(*p,rank);
-    read_hidden<<<8*DRAFT_M,256,0,s>>>(p->p[rank],rank,y);
+    read_hidden<<<DP*DRAFT_M,256,0,s>>>(p->p[rank],rank,y);
     return hipGetLastError();
 }
 extern "C" int wide_out(Peers* p,int rank,const float* scores,const long* ids,long* out,hipStream_t s){

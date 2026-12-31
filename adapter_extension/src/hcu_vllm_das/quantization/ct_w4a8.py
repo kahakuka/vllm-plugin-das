@@ -2,7 +2,7 @@
 """Distinct DSV4.1 CT W4A8 configuration, leaving official CT selection intact."""
 from __future__ import annotations
 
-from hcu_vllm_das.hy4_decode import ACTIVE
+from hcu_vllm_das.hy4_decode import ACTIVE, DP_SIZE, EP_SIZE
 from ..adapter_api import adapter_module as _adapter_module
 import torch
 from vllm.config import get_current_vllm_config
@@ -21,7 +21,7 @@ def validate_topology(config, moe):
     errors=[]
     for name in ('tensor_parallel_size','pipeline_parallel_size','decode_context_parallel_size'):
         if (ACTIVE and name == 'tensor_parallel_size' and p.tensor_parallel_size == 2
-                and p.data_parallel_size == 8 and actual.ep_size == 16 and actual.sp_size == 2
+                and p.data_parallel_size == DP_SIZE and actual.ep_size == EP_SIZE and actual.sp_size == 2
                 and p.prefill_context_parallel_size == 1 and actual.all2all_backend == 'deepep_low_latency'):
             continue
         if getattr(p,name) != 1: errors.append(name+' must be 1')
