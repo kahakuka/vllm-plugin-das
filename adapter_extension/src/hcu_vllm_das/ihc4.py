@@ -95,23 +95,23 @@ def _ihc_post_pre_rms_norm_stage2(
     for j in tl.static_range(3):
         norms += (tl.load(norm_weight_ptr + j * BLOCK_D + tl.arange(0, BLOCK_D)),)
     if VECTOR:
-        sum_squares = tl.zeros((), dtype=tl.float32)
-        gates = tl.zeros((8,), dtype=tl.float32)
+        # Keep the eight gates and the square sum in the same 16-element vector.
+        totals = tl.full((16,), 0., tl.float32)
+        lane = tl.arange(0, 16)
         for block in tl.static_range(3):
             ptr = partial_row + block * 8 * PARTIAL_STRIDE
-            offsets = tl.arange(0, 8)[:, None] * PARTIAL_STRIDE + tl.arange(0, 8)[None, :]
-            values = tl.load(ptr + offsets)
-            seq = tl.trans(tl.reshape(values, (2, 2, 2, 8)), 3, 2, 1, 0)
-            a, b = tl.split(seq)
+            offsets = tl.arange(0, 8)[:, None] * PARTIAL_STRIDE + lane[None, :]
+            values = tl.load(ptr + offsets, lane[None, :] < 9, 0.)
+            a, b = tl.split(tl.trans(tl.reshape(values, (2, 2, 2, 16)), 3, 2, 1, 0))
             aa, ab = tl.split(a)
             ba, bb = tl.split(b)
-            g0, g1 = tl.split(aa)
-            g2, g3 = tl.split(ab)
-            g4, g5 = tl.split(ba)
-            g6, g7 = tl.split(bb)
-            gates = gates + g0 + g1 + g2 + g3 + g4 + g5 + g6 + g7
-            for i in tl.static_range(8):
-                sum_squares += tl.load(ptr + i * PARTIAL_STRIDE + 8)
+            a0, a1 = tl.split(aa)
+            a2, a3 = tl.split(ab)
+            b0, b1 = tl.split(ba)
+            b2, b3 = tl.split(bb)
+            totals = totals + a0 + a1 + a2 + a3 + b0 + b1 + b2 + b3
+        gates, squares = tl.split(tl.trans(tl.reshape(totals, (2, 8))))
+        sum_squares = tl.sum(tl.where(tl.arange(0, 8)==0, squares, 0.), 0)
         pre_mix, post_mix = tl.split(tl.trans(tl.reshape(gates, (2, 4))))
     else:
         sum_squares = tl.zeros((), dtype=tl.float32)
