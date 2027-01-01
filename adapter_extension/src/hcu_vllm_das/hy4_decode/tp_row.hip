@@ -1,7 +1,6 @@
 // TP2 per-token INT8 exchange. Double buffering protects a rank still reading the prior step.
 #include <hip/hip_runtime.h>
 #include <hip/hip_bf16.h>
-#include <hipcub/hipcub.hpp>
 struct alignas(16) Vec { __hip_bfloat16 x[8]; };
 struct alignas(8) Code { signed char x[8]; };
 constexpr int N=768;
@@ -26,16 +25,19 @@ __global__ void __launch_bounds__(768) send_quant(const Vec* x,int rank,Mail* me
     Vec data=x[r*N+t];
     #pragma unroll
     for(int i=0;i<8;i++)peak=fmaxf(peak,fabsf(float(data.x[i])));
-    using Reduce=hipcub::BlockReduce<float,768>;
-    __shared__ Reduce::TempStorage tmp;
-    __shared__ float factor;
-    peak=Reduce(tmp).Reduce(peak,hipcub::Max{});
-    if(!t){
-        peak=fmaxf(peak,1.e-10f);
-        factor=127.f/peak;
-        slot.scales[r]=scales[d]=peak/127.f;
-    }
+    // Twelve wave64 maxima. Replicate the final reduction in each wave
+    // so all lanes can quantize without a second block-wide barrier.
+    __shared__ float maxima[12];
+    #pragma unroll
+    for(int d=32;d;d>>=1)peak=fmaxf(peak,__shfl_xor(peak,d));
+    if(!(t%64))maxima[t/64]=peak;
     __syncthreads();
+    peak=t%64<12?maxima[t%64]:0.f;
+    #pragma unroll
+    for(int d=8;d;d>>=1)peak=fmaxf(peak,__shfl_xor(peak,d));
+    peak=fmaxf(__shfl(peak,0),1.e-10f);
+    if(!t)slot.scales[r]=scales[d]=peak/127.f;
+    float factor=127.f/peak;
     Code q;
     #pragma unroll
     for(int i=0;i<8;i++)q.x[i]=(signed char)nearbyintf(float(data.x[i])*factor);

@@ -89,7 +89,7 @@
 @@ -1435 +1459,3 @@
 -            torch.bmm(x, self.W_UV, out=out.transpose(0, 1))
 +            from hcu_vllm_das.hy4_decode.value72 import try_project
-+            if not try_project(x, self.W_UV, out):
++            if not try_project(x, self.W_UV, out, self):
 +                torch.bmm(x, self.W_UV, out=out.transpose(0, 1))
 --- a/vllm/model_executor/layers/fused_moe/layer.py
 +++ b/vllm/model_executor/layers/fused_moe/layer.py

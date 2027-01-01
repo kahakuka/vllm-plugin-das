@@ -34,8 +34,13 @@ def _six(Q,K,S,W,C,T,O,sqb,sqn,sqh,sk,sw,st,so,
         v=tl.maximum(tl.dot(k,tl.trans(q2)),0.)*w2[None,:]
         y4=tl.sum(tl.reshape(a,(64,4,32)),axis=2)*sc[:,None]
         y2=tl.sum(tl.reshape(v,(64,2,32)),axis=2)*sc[:,None]
-        tl.store(O+col[:,None]+(row+tl.arange(0,4)[None,:])*so,y4,mask=col[:,None]<e4[None,:])
-        tl.store(O+col[:,None]+(row+4+tl.arange(0,2)[None,:])*so,y2,mask=col[:,None]<e2[None,:])
+        # Ragged TopK only reads valid columns. Full tiles stay inside the workspace.
+        if SPLIT==64 and MAXLEN%64==0:
+            tl.store(O+col[:,None]+(row+tl.arange(0,4)[None,:])*so,y4,cache_modifier=".cs")
+            tl.store(O+col[:,None]+(row+4+tl.arange(0,2)[None,:])*so,y2,cache_modifier=".cs")
+        else:
+            tl.store(O+col[:,None]+(row+tl.arange(0,4)[None,:])*so,y4,mask=col[:,None]<e4[None,:])
+            tl.store(O+col[:,None]+(row+4+tl.arange(0,2)[None,:])*so,y2,mask=col[:,None]<e2[None,:])
 
 def run6(q,kv,w,c,t,out,splits,warps,stages=2):
     b,n,h,d=q.shape

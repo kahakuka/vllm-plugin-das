@@ -451,6 +451,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
     ) -> torch.Tensor:
         from vllm.compilation.breakable_cudagraph import BreakableCUDAGraphCapture
         gate_score = None
+        value_gated = False
         kv_c_normed = None
         local_rank = -1
         q_c = None
@@ -638,9 +639,20 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
             if pre is not None:
                 self.mla_attn._early_q = (q.data_ptr(), pre)
                 peer.early = (pre, joined_q)
+            layer = self.mla_attn
+            layer._value_gated = False
+            if (self.gated_mla and not self.use_hpc_gated_mla and self.config.gating_type != "headwise"
+                    and rows in (72,78,84,90) and gate_score is not None
+                    and gate_score.dtype == torch.bfloat16 and gate_score.shape == (rows,8192)
+                    and gate_score.stride() == (10816,1)
+                    and (not torch.cuda.is_current_stream_capturing()
+                         or rows in getattr(layer, "_value_checked", ()))):
+                layer._value_gate = gate_score
             try:
                 attn_out = self.mla_attn(q, kv_c_normed, k_pe, output_shape=output_shape)
+                value_gated = layer._value_gated
             finally:
+                layer._value_gate = None
                 if pre is not None:
                     self.mla_attn._early_q = peer.early = None
         else:
@@ -689,7 +701,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                             and getattr(self.o_proj, "_hcu_lightop_int8_witness", None)
                             and get_input_quant_key(self.o_proj) == kInt8DynamicTokenSym):
                         from ...gate72 import quant
-                        data, scale = quant(attn_out, gate_score, 8)
+                        data, scale = quant(attn_out, None if value_gated else gate_score, 8)
                         if getattr(self, "_gate72_checked", None) != attn_out.shape[0]:
                             if torch.cuda.is_current_stream_capturing():
                                 from vllm.logger import init_logger
@@ -705,7 +717,7 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                         attn_out = QuantizedActivation(
                             data, scale, attn_out.dtype, attn_out.shape, kInt8DynamicTokenSym
                         )
-                    else:
+                    elif not value_gated:
                         attn_out = gate(attn_out, gate_score)
 
         out, _ = self.o_proj(attn_out)

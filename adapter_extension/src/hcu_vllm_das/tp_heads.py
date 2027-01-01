@@ -115,7 +115,7 @@ class PeerGroup:
             checked(self.lib.compact_rot(*args, key.data_ptr(), key.stride(0)//2,
                     pos.data_ptr(), *pos.stride(), cache.data_ptr(), stream))
         _pack[(4, 1, 64)](raw, weights, raw[:, :, 192:], out, rows, 16384,
-                          64, 128, 64, num_warps=4, num_stages=1,
+                          64, 128, 64, num_warps=2, num_stages=1,
                           schedule_hint="memory-bound-attention")
         return out
 
@@ -243,9 +243,10 @@ def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
 def _merge_tiles(V, L, S, O, Remote, RANK:tl.constexpr):
     # Eight heads by 32 channels. Preserve the 32-part reduction order.
     pid = tl.program_id(0)
-    row = tl.program_id(1)
-    side = (pid // 32 % 2) ^ (1 - RANK)
-    first = side * 32 + (pid // 64) * 16 + (pid // 16 % 2) * 8
+    # Start with the last rows produced and issue peer stores first.
+    row = tl.num_programs(1) - 1 - tl.program_id(1)
+    side = (pid // 64) ^ (1 - RANK)
+    first = side * 32 + (pid // 16 % 4) * 8
     part = tl.arange(0, 32)
     heads = tl.arange(0, 8)
     head = first + heads
@@ -322,8 +323,9 @@ def fused(q,kv,ids,scale,sink,counts,out,remote,rank,output_only):
         m=torch.empty_like(l)
         om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
-            kv.shape[0],counts,64,64,True,q.ndim==3,q.ndim==8,num_warps=4,num_stages=1,
-            waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16,misched_regpressure=False)
+            kv.shape[0],counts,64,64,True,True,q.ndim==8,num_warps=4,num_stages=1,
+            waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16,misched_regpressure=False,
+            enable_v_mmac_cluster=int(q.ndim == 8))
     if output_only and q.ndim == 8:
         _merge_tiles[(128, rows)](v, l, sink, out, remote, rank,
                                   num_warps=1, misched_regpressure=False)
