@@ -56,5 +56,8 @@ def paged(q,kv,w,c,t,length,**kw):
     if b in (3, 4, 5, 6, 7, 8):
         from .mqa_edges import exact6
         init_logger('vllm.hy4.mqa').info_once(f'HY4 K5 exact6 active b={b}')
-        return exact6(q,kv,w,c.contiguous(),t,out)
+        edge = getattr(t, "_hy4_edge", -1)
+        if edge >= 0:
+            init_logger('vllm.hy4.mqa').info_once('HY4 K5 split boundary active')
+        return exact6(q,kv,w,c.contiguous(),t,out,edge=edge)
     return run(q,kv,w,c.contiguous(),t,out,2,64,128,4,2)

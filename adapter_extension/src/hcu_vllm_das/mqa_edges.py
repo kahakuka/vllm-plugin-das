@@ -34,10 +34,10 @@ def _edges(Q,K,S,W,C,T,O,sqb,sqn,sqh,sk,sw,st,so,
                     MAXLEN,PAGE,6,2,64,128,PER_ROW,first)
 
 
-def exact6(q,kv,w,c,t,out):
+def exact6(q,kv,w,c,t,out,edge=-1):
     b=q.shape[0]
     # Keep edge corrections on the original two-query partition grid.
-    run6(q,kv,w,c,t,out,64 if b in (5,6,7,8) else 128,4)
+    run6(q,kv,w,c,t,out,64 if b in (5,6,7,8) else 128,4,edge=edge)
     _edges[(b*3,4)](q,kv.view(q.dtype),kv.view(torch.float32),w,c,t,out,
         *q.stride()[:3],kv.stride(0),w.stride(0),t.stride(0),out.stride(0),
         out.shape[1],kv.shape[1],c.numel()==b*6,num_warps=4,num_stages=2)

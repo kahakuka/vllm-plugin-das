@@ -302,7 +302,7 @@
 +                       and batch_size >= 2 and (batch_size % 2 == 0 or batch_size >= 5) and next_n == 6
 +                       and decode_metadata.indices is None and num_decode_tokens == num_padded_tokens
 +                       and get_tensor_model_parallel_world_size() == 2 and not current_platform.is_xpu())
-@@ -879,0 +890,12 @@
+@@ -879,0 +890,19 @@
 +            tables = decode_metadata.block_table
 +            if shard_index:
 +                assert padded_q_scale is None
@@ -314,11 +314,18 @@
 +                padded_q_quant_cast = padded_q_quant_cast[block]
 +                seq_lens = seq_lens[block]
 +                tables = tables[block]
++                if (batch_size == 15 and not has_prefill and not skip_topk_buffer_clear
++                        and decode_metadata.global_seq_lens is None and topk_tokens == 2048
++                        and candidate_blocks is None and seq_lens.numel() == 48 and max_model_len % 64 == 0):
++                    from hcu_vllm_das.tp_heads import local_indices
++                    if local_indices(num_padded_tokens):
++                        # This table view belongs to this call only.
++                        tables._hy4_edge = 0 if start else 7
 +                decode_weights = decode_weights[start * next_n:stop * next_n]
-@@ -885 +907 @@
+@@ -885 +914 @@
 -                decode_metadata.block_table,
 +                tables,
-@@ -923,0 +946,8 @@
+@@ -923,0 +953,13 @@
 +        if shard_index:
 +            from hcu_vllm_das.tp_heads import local_indices
 +            full_indices = topk_indices
@@ -327,7 +334,12 @@
 +                          and topk_tokens == 2048 and local_indices(num_padded_tokens))
 +            topk_indices = (full_indices[start * next_n:stop * next_n] if keep_local
 +                            else torch.empty_like(topk_indices[:num_rows]))
-@@ -935,0 +966,11 @@
++            if keep_local and batch_size == 15 and seq_lens.numel() == num_rows:
++                # The boundary request spans both ranks. Only select local rows.
++                local_rows = slice(3, None) if start else slice(None, -3)
++                logits, topk_indices = logits[local_rows], topk_indices[local_rows]
++                seq_lens = seq_lens.reshape(-1)[local_rows]
+@@ -935,0 +978,11 @@
 +        if shard_index:
 +            if not keep_local:
 +                gathered = tensor_model_parallel_all_gather(topk_indices, 0)
