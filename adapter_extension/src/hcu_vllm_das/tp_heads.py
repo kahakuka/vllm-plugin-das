@@ -230,7 +230,49 @@ def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
         else:
             value=tl.load(k+cols[None,:])
         out=tl.dot(norm,value)
-        tl.store(V+p*32768+h[:,None]*512+cols[None,:],out,cache_modifier=".cs")
+        if TILED and M is None:
+            # Match the native 16x16 MMAC accumulator layout on gfx938.
+            tiles = tl.reshape(out, (4, 16, 2, 2, 4, 4))
+            vector = tl.trans(tiles, 2, 0, 4, 1, 3, 5)
+            tl.store(V + p*32768 + idx*4096 + tl.arange(0, 4096),
+                     tl.reshape(vector, (4096,)), cache_modifier=".cs")
+        else:
+            tl.store(V+p*32768+h[:,None]*512+cols[None,:],out,cache_modifier=".cs")
+
+@triton.jit
+def _merge_tiles(V, L, S, O, Remote, RANK:tl.constexpr):
+    # Eight heads by 32 channels. Preserve the 32-part reduction order.
+    pid = tl.program_id(0)
+    row = tl.program_id(1)
+    side = (pid // 32 % 2) ^ (1 - RANK)
+    first = side * 32 + (pid // 64) * 16 + (pid // 16 % 2) * 8
+    part = tl.arange(0, 32)
+    heads = tl.arange(0, 8)
+    head = first + heads
+    x = tl.load(L + (row * 32 + part[:, None]) * 64 + head[None, :])
+    peak = tl.max(x, 0)
+    if S is not None:
+        sink = tl.load(S + head)
+        peak = tl.maximum(peak, sink)
+    peak = tl.where(peak == -float('inf'), 0., peak)
+    w = tl.exp(x - peak[None, :])
+    z = tl.sum(w, 0)
+    if S is not None:
+        z += tl.exp(sink - peak)
+
+    u = tl.arange(0, 4) + (pid % 16) * 4
+    t = tl.arange(0, 8)
+    base = (row*32 + part)*32768 + first//16*512 + first%16*8
+    ix = u//8*4096 + u//4%2*2048 + u%4*128
+    addr = (base[:, None, None, None] + ix[None, :, None, None]
+            + heads[None, None, :, None]*8 + t[None, None, None, :])
+    v = tl.load(V + addr).to(tl.float32)
+    y = tl.sum(tl.where(w[:, None, :, None] > 0., v*w[:, None, :, None], 0.), 0)
+    col = (pid%16*32 + u[:, None]%4*4 + t[None, :]//4*16 + t[None, :]%4)
+    dst = tl.where(side == RANK, O + RANK*tl.num_programs(1)*32*512, Remote)
+    tl.store(dst + (row*32 + head[None, :, None]%32)*512 + col[:, None, :],
+             tl.where(z[None, :, None] > 0, y/z[None, :, None], 0.))
+
 
 @triton.jit
 def _cache_merge(V, M, L, S, O, OM, OL, Remote, RANK:tl.constexpr, PARTS: tl.constexpr, SINK: tl.constexpr, BLOCK: tl.constexpr, HEAD_FIRST: tl.constexpr):
@@ -282,5 +324,9 @@ def fused(q,kv,ids,scale,sink,counts,out,remote,rank,output_only):
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
             kv.shape[0],counts,64,64,True,q.ndim==3,q.ndim==8,num_warps=4,num_stages=1,
             waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16,misched_regpressure=False)
+    if output_only and q.ndim == 8:
+        _merge_tiles[(128, rows)](v, l, sink, out, remote, rank,
+                                  num_warps=1, misched_regpressure=False)
+        return None, None
     _cache_merge[(128,rows,1) if output_only else (64,rows,2)](v,m,l,sink,out,om,ol,remote,rank,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
     return om,ol
