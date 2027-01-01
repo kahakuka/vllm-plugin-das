@@ -102,7 +102,7 @@ class PeerGroup:
         from .hy4_decode.qpack72 import _pack
         rows = x.shape[0] // 2
         raw = x.view(rows, 64, 256) if local else x.new_empty((rows, 64, 256))
-        out = x.new_empty((rows, 64, 576))
+        out = x.new_empty((rows, 9, 2, 4, 4, 16, 2, 4))
         args = (self.peers[self.rank], self.peers[1-self.rank], self.rank, rows,
                 x.stride(0)//8, x.data_ptr(), raw.data_ptr())
         stream = torch.cuda.current_stream().cuda_stream
@@ -183,8 +183,19 @@ import triton
 import triton.language as tl
 
 @triton.jit
+def _load_query(Q, r, sq, sh, chunk:tl.constexpr, TILED:tl.constexpr):
+    if TILED:
+        x = tl.load(Q + r * sq + chunk * 4096 + tl.arange(0, 4096))
+        tiles = tl.reshape(x, (2, 4, 4, 16, 2, 4))
+        return tl.reshape(tl.trans(tiles, 1, 3, 0, 4, 2, 5), (64, 64))
+    else:
+        return tl.load(Q + r * sq + tl.arange(0, 64)[:, None] * sh
+                       + chunk * 64 + tl.arange(0, 64)[None, :])
+
+
+@triton.jit
 def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
-             N:tl.constexpr, D:tl.constexpr, REUSE:tl.constexpr, FORWARD:tl.constexpr):
+             N:tl.constexpr, D:tl.constexpr, REUSE:tl.constexpr, FORWARD:tl.constexpr, TILED:tl.constexpr=False):
     p=tl.program_id(0)
     r=p//(2048//N)
     h=tl.arange(0,64)
@@ -194,16 +205,15 @@ def _cache_part(Q,KV,I,V,M,L,scale, sq, sh, sk, si, size, Counts,
     if Counts is not None:
         valid=valid & (p%(2048//N)*N+col < tl.load(Counts+r))
     k=KV+tl.where(valid,ids,0)[:,None]*sk
-    q=Q+r*sq+h[:,None]*sh
     d=tl.arange(0,64)
-    logits=tl.dot(tl.load(q+512+d[None,:]),tl.trans(tl.load(k+512+d[None,:])))
+    logits=tl.dot(_load_query(Q,r,sq,sh,8,TILED),tl.trans(tl.load(k+512+d[None,:])))
     keys=()
     for j in tl.static_range(512//D):
         cols=j*D+tl.arange(0,D)
         kv=tl.load(k+cols[None,:])
         if REUSE:
             keys+=(kv,)
-        logits=tl.dot(tl.load(q+cols[None,:]),tl.trans(kv),logits)
+        logits=tl.dot(_load_query(Q,r,sq,sh,j,TILED),tl.trans(kv),logits)
     logits=tl.where(valid[None,:],logits*scale,-float('inf'))
     m=tl.max(logits,axis=1)
     exp=tl.exp(logits-tl.where(m==-float('inf'),0.,m)[:,None])
@@ -270,7 +280,7 @@ def fused(q,kv,ids,scale,sink,counts,out,remote,rank,output_only):
         m=torch.empty_like(l)
         om,ol=m.new_empty(rows,64),l.new_empty(rows,64)
     _cache_part[(rows*parts,)](q,kv,ids,v,m,l,scale,q.stride(0),q.stride(1),kv.stride(0),ids.stride(0),
-            kv.shape[0],counts,64,64,True,True,num_warps=4,num_stages=1,
+            kv.shape[0],counts,64,64,True,q.ndim==3,q.ndim==8,num_warps=4,num_stages=1,
             waves_per_eu=1,max_memory_cluster_dwords=32,matrix_instr_nonkdim=16,misched_regpressure=False)
     _cache_merge[(128,rows,1) if output_only else (64,rows,2)](v,m,l,sink,out,om,ol,remote,rank,parts,sink is not None,256,True,num_warps=1,misched_regpressure=False)
     return om,ol

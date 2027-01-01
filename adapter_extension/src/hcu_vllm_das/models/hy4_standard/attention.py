@@ -616,7 +616,9 @@ class HYV4StandardAttention(_STOCK_ATTENTION):
                             if pre is not None:
                                 joined_q = peer.exchange(pre)
                                 if check:
-                                    if not joined_q.equal(peer.compact_query(q, layer._compact_weights)):
+                                    tiles = joined_q.view(rows // 2, 4, 16, 9, 2, 2, 4, 4)
+                                    reference = tiles.permute(0, 3, 4, 1, 6, 2, 5, 7)
+                                    if not reference.equal(peer.compact_query(q, layer._compact_weights)):
                                         raise RuntimeError("HY4 compact TP2 query mismatch")
                                     layer._compact_verified = (*verified, rows)
                                     from vllm.logger import init_logger

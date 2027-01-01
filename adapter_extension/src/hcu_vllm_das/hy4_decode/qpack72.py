@@ -5,6 +5,16 @@ import triton.language as tl
 
 
 @triton.jit
+def _tile(row, h, col):
+    # Each group of 16 heads maps to a wave. A lane owns four adjacent
+    # channels and the corresponding four channels 16 columns later.
+    return (row[:, None] * 36864 + col[None, :] // 64 * 4096
+            + col[None, :] // 32 % 2 * 2048 + h // 16 * 512
+            + col[None, :] // 4 % 4 * 128 + h % 16 * 8
+            + col[None, :] // 16 % 2 * 4 + col[None, :] % 4)
+
+
+@triton.jit
 def _pack(A, W, PE, Y, M: tl.constexpr, STRIDE: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr, HEADS: tl.constexpr = 32):
     h = tl.program_id(2)
     block = tl.program_id(0)
@@ -18,11 +28,17 @@ def _pack(A, W, PE, Y, M: tl.constexpr, STRIDE: tl.constexpr, BM: tl.constexpr, 
         w = tl.load(W + h * 98304 + i + k[:, None] + col[None, :] * 192)
         acc = tl.dot(x, w, acc)
     offset = (h + row[:, None] * HEADS) * 576
-    tl.store(Y + offset + col[None, :], acc, mask=row[:, None] < M)
+    if HEADS == 64:
+        tl.store(Y + _tile(row, h, col), acc, mask=row[:, None] < M)
+    else:
+        tl.store(Y + offset + col[None, :], acc, mask=row[:, None] < M)
     if block == 0:
         pe = tl.load(PE + h * 256 + row[:, None] * STRIDE + k[None, :],
                      mask=row[:, None] < M, other=0.)
-        tl.store(Y + offset + 512 + k[None, :], pe, mask=row[:, None] < M)
+        if HEADS == 64:
+            tl.store(Y + _tile(row, h, 512 + k), pe, mask=row[:, None] < M)
+        else:
+            tl.store(Y + offset + 512 + k[None, :], pe, mask=row[:, None] < M)
 
 
 def pack(a, w, pe, bm, bn, warps):
