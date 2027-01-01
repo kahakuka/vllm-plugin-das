@@ -16,6 +16,9 @@ struct Mail {
     alignas(16) Code payload[R*T][V];
     Vec received[T*8][V];
 };
+static_assert(offsetof(Mail,route)==(2*R+4)*sizeof(int));
+static_assert(offsetof(Mail,scale)==(2*R+4+R*720)*sizeof(int));
+static_assert(offsetof(Mail,payload)==(2*R+4+R*810)*sizeof(int));
 struct Peers { Mail* p[R]; };
 
 extern "C" int allocate(Mail** ptr,hipIpcMemHandle_t* handle) {

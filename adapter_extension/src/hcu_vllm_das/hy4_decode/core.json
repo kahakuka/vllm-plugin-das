@@ -17,7 +17,7 @@
   ],
   "vllm/model_executor/layers/fused_moe/modular_kernel.py": [
     "86d79f4b86bc6fdd5192bdf0fce83506d40955f8e23e88f9c4322c257b5a5de2",
-    "3921934da35aa6584af59b9629518ba1630bc2eecaaf8ed474b533bfe41c58ea"
+    "afb73baa4a17b96f9e091593838e65a9c96b30a2461e44b6cd7bd7a0286f6d32"
   ],
   "vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py": [
     "f9a1563f3726f1c048fc8d36b7fe3051be959d78583113574e600d47ebfaf970",

@@ -92,11 +92,30 @@ class PeerGroup:
             scales=x.new_empty((m,1),dtype=torch.float32)
         checked(self.lib.scatter(self.peers,self.rank,m,x.data_ptr(),ids.data_ptr(),slots.data_ptr(),count.data_ptr(),
                                  q.data_ptr() if share else None,scales.data_ptr() if share else None,stream))
+        unpacked = False
         def recv():
+            if unpacked:
+                return
             checked(self.lib.received(self.peers,self.rank,EP_SIZE*cap,data.data_ptr(),scale.data_ptr(),
                                       count.data_ptr(),pos.data_ptr(),stream))
         if share:
-            recv.quant=(x.data_ptr(),q,scales)
+            recv.quant = quant = (x.data_ptr(),q,scales)
+            if torch.cuda.is_current_stream_capturing() and m in (36,39,42,45) and cap==90:
+                def finished():
+                    nonlocal unpacked
+                    assert not unpacked and torch.cuda.current_stream().cuda_stream == stream
+                    unpacked=True
+                    from vllm.logger import init_logger
+                    init_logger("vllm.hy4.ep").info_once(f"HY4 overlapped EP{EP_SIZE} dispatch with gate {m}")
+
+                def start_gate(start, input_):
+                    from hcu_adapter.kernels.shared_split72 import pending_gate
+                    token = pending_gate.set((m, self.rank, EP_SIZE, self.peers[self.rank], data, scale, pos, count, finished))
+                    try:
+                        start(input_, quant)
+                    finally:
+                        pending_gate.reset(token)
+                recv.start_gate = start_gate
         return (data,scale),count,pos,recv
 
     def combine(self,y,ids,w,pos,out,defer=False):

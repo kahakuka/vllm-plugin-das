@@ -126,9 +126,12 @@
 +                     and global_num_experts == 256
 +                     and type(self.prepare_finalize).__name__ == "HcuCTLLPrepareAndFinalize"
 +                     and shared_experts.check_hy4_gate(shared_input))
-@@ -1304,0 +1311,2 @@
+@@ -1304,0 +1311,5 @@
 +                    if split:
-+                        shared_experts.start_hy4_gate(shared_input, getattr(hook, "quant", None))
++                        if hasattr(hook, "start_gate"):
++                            hook.start_gate(shared_experts.start_hy4_gate, shared_input)
++                        else:
++                            shared_experts.start_hy4_gate(shared_input, getattr(hook, "quant", None))
 @@ -1466 +1474,6 @@
 -            self._maybe_apply_shared_experts(shared_experts, shared_experts_input)
 +            send = finalize_ret[0] if isinstance(finalize_ret, tuple) else None
